@@ -1,0 +1,1829 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AS Trener – symulator astorino</title>
+<meta name="claude:search" content="A desktop-style simulator for programming a 6-axis educational robot in the Kawasaki AS language. The left half mirrors the robot's programming software with Control, JOG, Programs, Points, Home/Tool, IO and Terminal tabs; the right half shows a 3D robot arm and a clickable teach pendant. Users write LMOVE, JMOVE, C1MOVE/C2MOVE programs, upload them, run them and see AS-style error messages. Similar to an offline robot programming IDE or teach-pendant trainer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plain industrial engineering software, calm, dense, legible
+   IDEA: the controller's PC software on the left, the robot cell and its teach pendant on the right
+   PICTURE: the live 3D robot arm with its pendant, always on screen
+   COLOUR and TYPE: light grey panels, signal colours only for status (green ready, yellow active, red error); IBM Plex Sans + Mono
+   LAYOUT: two halves split by a draggable divider; stacks on narrow screens */
+:root{color-scheme:light dark;
+--bg:light-dark(#e4e7eb,#121519);--pn:light-dark(#f5f6f8,#1b1f24);--pn2:light-dark(#ffffff,#22272d);--ln:light-dark(#c9cfd6,#343b44);
+--ink:light-dark(#1b2128,#e4e8ec);--mut:light-dark(#5a6571,#97a2ad);--acc:light-dark(#0d5bd7,#5b9bff);--acc2:light-dark(#e3eeff,#1d2c44);
+--ok:#1f9d55;--warn:#f2b705;--err:#d9302c;--run:#e86a10;--mono:"IBM Plex Mono",Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--ln);background:var(--pn2);border-radius:5px;padding:6px 10px;min-height:32px}
+button:hover{border-color:var(--acc)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.on{background:var(--warn);border-color:#c79600;color:#1b1b1b}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+input,select{border:1px solid var(--ln);background:var(--pn2);border-radius:4px;padding:4px 6px;min-height:30px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+.top{display:flex;align-items:center;gap:10px;padding:6px 10px;background:var(--pn);border-bottom:1px solid var(--ln);flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:.2px;margin-right:6px;white-space:nowrap}.brand small{font-weight:400;color:var(--mut)}
+.lamps{display:flex;gap:4px;flex-wrap:wrap;flex:1 1 320px}
+.lamp{font-size:11.5px;padding:3px 7px;border-radius:3px;border:1px solid var(--ln);color:var(--mut);background:var(--pn2);white-space:nowrap}
+.lamp.y{background:var(--warn);color:#1b1b1b;border-color:#c79600}.lamp.g{background:var(--ok);color:#fff;border-color:var(--ok)}.lamp.r{background:var(--err);color:#fff;border-color:var(--err)}
+.modechip{font-weight:700;padding:4px 10px;border-radius:4px;color:#fff;background:#2f6fd6}.modechip.rep{background:var(--ok)}
+.split{display:grid;grid-template-columns:var(--lw,50%) 6px 1fr;min-height:0}
+.divider{cursor:col-resize;background:var(--ln)}
+.left,.right{display:flex;flex-direction:column;min-height:0}
+@media(max-width:900px){body{overflow:auto}#app{height:auto}.split{grid-template-columns:1fr}.divider{display:none}.left{height:auto}.right{order:-1}.view{height:52vh!important;flex:none!important}}
+</style>
+<div id="app">
+<header class="top">
+  <div class="brand">AS Trener <small>· symulator astorino (nieoficjalny)</small></div>
+  <div class="lamps" id="lamps"></div>
+  <span class="modechip" id="modechip">TEACH</span>
+</header>
+<main class="split" id="split">
+<section class="left" id="left">
+<style>
+.tabs{display:flex;gap:2px;padding:6px 6px 0;background:var(--pn);border-bottom:1px solid var(--ln);overflow-x:auto}
+.tabs button{border-radius:5px 5px 0 0;border-bottom:none;background:transparent;min-height:34px;padding:6px 12px;white-space:nowrap}
+.tabs button[aria-selected=true]{background:var(--pn2);border-color:var(--ln);font-weight:600;position:relative;top:1px}
+.tabbody{flex:1;overflow:auto;background:var(--pn2);min-height:200px}
+.panel{display:none;padding:12px}.panel.act{display:block}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.grp{border:1px solid var(--ln);border-radius:6px;padding:10px;margin-bottom:10px}
+.grp>h3{margin:-2px 0 8px;font-size:12px;color:var(--mut);font-weight:600;text-transform:none}
+.mut{color:var(--mut);font-size:12.5px}
+.errbar{display:none;align-items:center;gap:10px;padding:8px 12px;background:#fde8e7;color:#7d1411;border-top:2px solid var(--err);font-family:var(--mono);font-size:13px}
+:root[data-theme=dark] .errbar{background:#3a1715;color:#ffd5d2}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .errbar{background:#3a1715;color:#ffd5d2}}
+.errbar.show{display:flex}.errbar span{flex:1}
+</style>
+<nav class="tabs" role="tablist" id="tabs">
+  <button role="tab" data-t="control">Control</button><button role="tab" data-t="jog">JOG</button><button role="tab" data-t="programs">Programs</button><button role="tab" data-t="points">Points</button><button role="tab" data-t="hometool">Home/Tool</button><button role="tab" data-t="io">IO</button><button role="tab" data-t="vars">Variables</button><button role="tab" data-t="help">Pomoc</button>
+</nav>
+<div class="tabbody">
+
+<style>
+.ctl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.ctl button{min-height:44px;font-weight:600}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}
+</style>
+<div class="panel" id="p-control">
+  <div class="grp"><h3>Motors / Control</h3>
+    <div class="ctl">
+      <button id="c-motor">MOTOR ON</button><button id="c-mode">REPEAT / TEACH</button><button id="c-hold">HOLD</button><button id="c-reset">Reset</button>
+      <button id="c-home">Home</button><button id="c-zero">Zeroing</button><button id="c-dry">DryRun</button><button id="c-estop" style="color:#fff;background:var(--err);border-color:var(--err)">E-STOP</button>
+    </div>
+    <p class="mut">Po starcie robot wymaga: <b>Zeroing</b> → <b>MOTOR ON</b>. Jog działa tylko w TEACH, pełna prędkość programu tylko w REPEAT (w TEACH program jedzie z prędkością ograniczoną do 60 mm/s i 12°/s).</p>
+  </div>
+  <div class="grp"><h3>Robot Type / Connection</h3>
+    <div class="kv"><span class="mut">Robot</span><span>astorino (model symulowany)</span><span class="mut">Connection</span><span>SIMULATOR (bez kabla)</span><span class="mut">Kinematyka</span><span id="kininfo"></span></div>
+  </div>
+  <div class="grp"><h3>Symulator</h3>
+    <div class="row"><label>Przyspieszenie czasu <select id="s-warp"><option value="1">×1 (realnie)</option><option value="2">×2</option><option value="5">×5</option><option value="10">×10</option></select></label>
+    <label>Chwytak zamyka się na wyjściu <input id="s-grip" type="number" min="1" max="64" style="width:70px"></label></div>
+    <div class="row"><button id="s-export">Kopiuj cały projekt (.as)</button><button id="s-import">Wczytaj plik .as / .pg</button><button id="s-cubes">Ustaw kostki od nowa</button><button id="s-example">Przywróć przykładowy projekt</button></div>
+    <p class="mut" id="s-msg"></p>
+  </div>
+</div>
+
+<style>
+.jogtop{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+.seg{display:inline-flex;border:1px solid var(--ln);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--ln);min-width:52px}.seg button:last-child{border-right:0}
+.seg button.sel{background:var(--acc);color:#fff}
+.jogrows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px}
+.jr{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;gap:6px}
+.jr button{min-height:44px;font-weight:700;font-size:16px;touch-action:none;user-select:none}
+.jr .lab{text-align:center;font-family:var(--mono);font-size:13px}.jr .lab b{display:block;font:600 12px "IBM Plex Sans",system-ui,sans-serif;color:var(--mut)}
+.pos{font-family:var(--mono);font-size:13px;border-collapse:collapse;width:100%}
+.pos td,.pos th{padding:3px 6px;text-align:right;border-bottom:1px solid var(--ln)}.pos th{color:var(--mut);font-weight:500}
+@media(max-width:520px){.jogrows{grid-template-columns:1fr}}
+</style>
+<div class="panel" id="p-jog">
+  <div class="jogtop">
+    <div><div class="mut">Jogging</div><div class="seg" id="j-mode"><button data-m="BASE">BASE</button><button data-m="TOOL">TOOL</button><button data-m="JOINT">JOINT</button></div></div>
+    <div><div class="mut">Speed</div><div class="seg" id="j-speed"><button data-s="1">1</button><button data-s="2">2</button><button data-s="3">3</button><button data-s="4">4</button><button data-s="5">5</button></div></div>
+  </div>
+  <div class="jogrows" id="j-rows"></div>
+  <div class="grp" style="margin-top:12px"><h3>Current Position <span class="mut" id="j-tool"></span></h3>
+    <table class="pos"><tr><th></th><th>JT1</th><th>JT2</th><th>JT3</th><th>JT4</th><th>JT5</th><th>JT6</th></tr><tr><th>deg</th><td id="pj0"></td><td id="pj1"></td><td id="pj2"></td><td id="pj3"></td><td id="pj4"></td><td id="pj5"></td></tr>
+    <tr><th></th><th>X</th><th>Y</th><th>Z</th><th>O</th><th>A</th><th>T</th></tr><tr><th>mm/°</th><td id="pt0"></td><td id="pt1"></td><td id="pt2"></td><td id="pt3"></td><td id="pt4"></td><td id="pt5"></td></tr></table>
+  </div>
+  <div class="grp"><h3>STEP-TEACH (Speed 1 = krok)</h3>
+    <div class="row"><label>STEP DISTANCE <input id="j-sd" type="number" step="0.1" value="1" style="width:80px"> mm/°</label><label>STEP SPEED <input id="j-ss" type="number" value="10" style="width:70px"> %</label></div></div>
+  <div class="grp"><h3>Teach Point</h3>
+    <div class="row"><input id="j-pname" list="pt-list" placeholder="np. p1" style="width:140px"><datalist id="pt-list"></datalist>
+      <div class="seg" id="j-ptype"><button data-p="T" class="sel">TRANS</button><button data-p="J">JOINT</button></div><button class="pri" id="j-teach">Teach</button></div></div>
+  <div class="grp"><h3>Execute Motion Command</h3>
+    <div class="row"><select id="j-cmd"><option>LMOVE</option><option>JMOVE</option><option>LAPPRO</option><option>JAPPRO</option><option>JUMP</option></select>
+      <select id="j-target"></select><input id="j-dist" type="number" value="50" style="width:80px" title="odległość dla APPRO/JUMP [mm]"><button id="j-exec">Execute</button></div>
+    <p class="mut">Ruch wykonywany ze STEP SPEED. Robot musi mieć MOTOR ON.</p></div>
+</div>
+
+<style>
+.prog{display:grid;grid-template-columns:170px 1fr;gap:10px;min-height:0}
+.plist{border:1px solid var(--ln);border-radius:6px;overflow:auto;max-height:520px}
+.plist div{padding:7px 9px;border-bottom:1px solid var(--ln);cursor:pointer;display:flex;gap:6px;align-items:center;font-family:var(--mono);font-size:13px}
+.plist div.sel{background:var(--acc2)}.plist i{font-style:normal;font-size:12px;color:var(--err);margin-left:auto}
+.plist i.mod{color:var(--run)}.plist i.ok{color:var(--ok)}
+.tb{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}.tb button{min-height:34px;padding:4px 9px}
+.tb .sep{width:1px;background:var(--ln);margin:0 4px}
+.ed{position:relative;display:grid;grid-template-columns:44px 1fr;border:1px solid var(--ln);border-radius:6px;height:clamp(260px,42vh,560px);overflow:hidden;background:var(--pn2)}
+.gut{font:13px/20px var(--mono);color:var(--mut);text-align:right;padding:8px 6px 8px 0;background:var(--pn);overflow:hidden;user-select:none;white-space:pre}
+.gut .e{color:#fff;background:var(--err)}
+.code{position:relative;overflow:hidden}
+.code pre,.code textarea{position:absolute;inset:0;margin:0;padding:8px 10px;font:13px/20px var(--mono);white-space:pre;tab-size:2;overflow:auto;border:0;border-radius:0}
+.code pre{pointer-events:none;color:var(--ink)}
+.code textarea{background:transparent;color:transparent;caret-color:var(--ink);resize:none;outline:none}
+.code textarea::selection{background:rgba(13,91,215,.25);color:transparent}
+.curl{position:absolute;left:0;right:0;height:20px;background:rgba(232,106,16,.16);border-left:3px solid var(--run);pointer-events:none;display:none}
+.k-m{color:#c2410c;font-weight:600}.k-c{color:#0d5bd7;font-weight:600}.k-o{color:#7c3aed}.k-n{color:#0f7b6c}.k-s{color:#a1460a}.k-r{color:#8a94a0;font-style:italic}.k-f{color:#9d174d}
+:root[data-theme=dark] .k-m{color:#ff9a5a}:root[data-theme=dark] .k-c{color:#7fb0ff}:root[data-theme=dark] .k-o{color:#c4a6ff}:root[data-theme=dark] .k-n{color:#5fd4c1}:root[data-theme=dark] .k-s{color:#f0b37a}:root[data-theme=dark] .k-f{color:#f58bb8}
+.blist{margin-top:8px;border:1px solid var(--ln);border-radius:6px;max-height:140px;overflow:auto;font:12.5px/1.5 var(--mono)}
+.blist div{padding:3px 8px;border-bottom:1px solid var(--ln);cursor:pointer}.blist .bad{color:var(--err)}.blist .good{color:var(--ok)}
+.mon{display:flex;align-items:center;gap:6px}.mon input{width:110px}
+@media(max-width:620px){.prog{grid-template-columns:1fr}.plist{max-height:130px}}
+</style>
+<div class="panel" id="p-programs">
+  <div class="tb">
+    <button id="g-new" title="Create new program">＋ New</button><button id="g-ren">Rename</button><button id="g-del">Delete</button><button id="g-imp">Import</button><button id="g-copy">Copy code</button>
+    <span class="sep"></span><button id="g-up" class="pri" title="Kompiluje i wysyła program do kontrolera">⇪ Upload</button><button id="g-upall">Upload all</button><button id="g-prime" title="Set as start program">★ Set start</button>
+  </div>
+  <div class="tb">
+    <button id="g-start" title="Cycle Start" style="font-weight:700">▶ Cycle Start</button><button id="g-hold">❚❚ HOLD</button><button id="g-step" title="Step continues: jeden krok">⏭ Step</button><button id="g-abort">■ Abort</button>
+    <span class="sep"></span><button id="g-rep">Repeat continuous</button><button id="g-stpo">Step once</button><button id="g-dry">DryRun</button>
+    <span class="mon"><span class="mut">Monitor speed</span><input id="g-mon" type="range" min="1" max="100" value="100"><b id="g-monv">100%</b></span>
+  </div>
+  <div class="prog">
+    <div class="plist" id="g-list"></div>
+    <div>
+      <div class="ed"><div class="gut" id="gut"></div><div class="code"><pre id="hl"></pre><div class="curl" id="curl"></div><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div></div>
+      <div class="blist" id="blist"><div class="mut">Build list: kliknij Upload, aby skompilować program.</div></div>
+    </div>
+  </div>
+</div>
+
+<style>
+.tbl{border-collapse:collapse;width:100%;font:13px var(--mono)}
+.tbl th,.tbl td{border-bottom:1px solid var(--ln);padding:3px 5px;text-align:right;white-space:nowrap}.tbl th{color:var(--mut);font:500 12px "IBM Plex Sans";text-align:right;position:sticky;top:0;background:var(--pn2)}
+.tbl td:first-child,.tbl th:first-child{text-align:left}
+.tbl input{width:78px;font:13px var(--mono);text-align:right;min-height:26px;padding:2px 4px}
+.tbl input.dirty{color:var(--err);border-color:var(--err)}
+.scroll{overflow:auto}
+</style>
+<div class="panel" id="p-points">
+  <div class="row"><div class="seg" id="pt-kind"><button data-k="T" class="sel">Transformation</button><button data-k="J">Joint</button></div>
+    <button id="pt-new">＋ Nowy punkt</button><button id="pt-save" class="pri">SAVE</button><button id="pt-del">DELETE</button><span class="mut">Edytowane pola są czerwone do czasu SAVE.</span></div>
+  <div class="scroll"><table class="tbl" id="pt-tbl"></table></div>
+  <p class="mut">Punkty w AS: transformacyjne (X Y Z O A T) np. <code>p1</code>, złączowe (JT1–JT6) z <code>#</code> np. <code>#p1</code>.</p>
+</div>
+
+<div class="panel" id="p-hometool">
+  <div class="grp"><h3>Home</h3>
+    <div class="row" id="h-home"></div>
+    <div class="row"><button id="h-set" class="pri">Set Home (current)</button><button id="h-save">Save manual</button><button id="h-go">Go Home</button></div></div>
+  <div class="grp"><h3>Tool</h3>
+    <div class="row"><label>Active TOOL <select id="t-sel"><option value="0">NULL (flange)</option><option value="1">TOOL 1</option><option value="2">TOOL 2</option><option value="3">TOOL 3</option></select></label></div>
+    <div class="row" id="t-data"></div>
+    <div class="row"><button id="t-up" class="pri">Upload Tool</button><span class="mut">TOOL 1 = chwytak, TCP 55 mm od kołnierza (domyślnie).</span></div></div>
+</div>
+
+<style>
+.iog{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
+.iog button{font:600 13px var(--mono);min-height:40px}
+</style>
+<div class="panel" id="p-io">
+  <div class="grp"><h3>Outputs (OX) — kliknij, aby przełączyć</h3><div class="iog" id="io-out"></div></div>
+  <div class="grp"><h3>Inputs (WX) — kliknij, aby zasymulować czujnik</h3><div class="iog" id="io-in"></div></div>
+  <div class="grp"><h3>Internal signals</h3><div class="iog" id="io-int"></div></div>
+</div>
+
+<div class="panel" id="p-vars"><div class="scroll"><table class="tbl" id="v-tbl"></table></div><p class="mut">Zmienne rzeczywiste i tekstowe (<code>$</code>). Aktualizują się na żywo podczas programu.</p></div>
+
+<style>.help h4{margin:14px 0 4px}.help code{font-family:var(--mono);background:var(--pn);padding:0 3px;border-radius:3px}.help p,.help li{max-width:75ch}</style>
+<div class="panel help" id="p-help">
+  <h4>Jak to działa</h4>
+  <p>Lewa strona naśladuje oprogramowanie astorino, prawa to robot 3D i teach pendant. Typowa kolejność: <b>Zeroing → MOTOR ON → TEACH</b>, jog i uczenie punktów, potem <b>Upload</b> programu, <b>REPEAT</b> i <b>Cycle Start</b>.</p>
+  <h4>Obsługiwane instrukcje AS</h4>
+  <p><code>JMOVE LMOVE C1MOVE C2MOVE HOME JAPPRO LAPPRO JDEPART LDEPART DRAW TDRAW JUMP DRIVE ALIGN</code><br>
+  <code>SPEED n [MM/S] [ALWAYS] ACCEL DECEL ACCURACY TOOL BASE</code><br>
+  <code>SIGNAL PULSE DLYSIG SWAIT TWAIT OPENI CLOSEI BITS</code><br>
+  <code>IF…THEN…ELSE…END · IF c GOTO n · FOR…TO…STEP…END · WHILE…DO…END · DO…UNTIL · CASE…OF VALUE…: ANY : END · CALL · RETURN · GOTO · HALT · PAUSE</code><br>
+  <code>POINT p = … · HERE p · DECOMPOSE a[0] = p · PRINT/TYPE · TIMER</code></p>
+  <p>Funkcje: <code>SHIFT(p BY x,y,z) TRANS() #PPOINT() DX DY DZ DISTANCE INRANGE SIG() SIN COS ATAN2 SQRT ABS INT MAX MIN VAL $ENCODE TIMER()</code>. Operatory: <code>+ - * / ^ MOD == &lt;&gt; &lt; &gt; &lt;= &gt;= AND OR NOT</code>. Komentarz: <code>;</code></p>
+  <h4>Terminal</h4>
+  <p><code>DO LMOVE p1</code> (tylko REPEAT), <code>EXECUTE main</code>, <code>HERE p1</code>, <code>PRINT x</code>, <code>WHERE</code>, <code>ZPOWER ON</code>, <code>ZZERO</code>, <code>ERESET</code>, <code>HOLD</code>, <code>CONTINUE</code>, <code>STOP</code>, <code>SPEED 50</code> (monitor), <code>LIST /L</code>, <code>LIST /R</code>, <code>DIRECTORY</code>, <code>HELP</code>.</p>
+  <h4>Uczciwie: czym to się różni od prawdziwego robota</h4>
+  <ul><li>Wymiary ramion są szacunkowe (zasięg 578 mm i zakresy osi zgodne z kartą katalogową). Wyślij wymiary z CAD, a podmienię je.</li>
+  <li>Kody i treści błędów są w stylu Kawasaki AS, ale nie są kopią 1:1 z astorino. Zrób zdjęcia prawdziwych błędów, a je podmienię.</li>
+  <li>Nie ma kolizji ani ACCURACY/blendingu (każdy ruch kończy się w punkcie).</li></ul>
+</div>
+</div>
+<div class="errbar" id="errbar"><span id="errtxt"></span><button id="errreset">RESET</button></div>
+<style>
+.term{height:clamp(130px,22vh,240px);display:flex;flex-direction:column;border-top:1px solid var(--ln);background:#0f1215;color:#cfd8df}
+.term .hd{display:flex;align-items:center;gap:8px;padding:3px 8px;font-size:12px;color:#8b98a5;background:#171b20}
+.term .hd button{min-height:24px;padding:1px 8px;font-size:12px;background:#22282f;border-color:#333b44;color:#cfd8df}
+.tout{flex:1;overflow:auto;padding:4px 8px;font:12.5px/1.45 var(--mono);white-space:pre-wrap}
+.tout .err{color:#ff7b72}.tout .sys{color:#79c0ff}.tout .cmd{color:#e3b341}.tout .warn{color:#e3b341}.tout .out{color:#d2f5dc}
+.tin{display:flex;border-top:1px solid #262c33}.tin span{padding:6px 2px 6px 8px;font-family:var(--mono);color:#e3b341}
+.tin input{flex:1;background:transparent;border:0;color:#e9f1f7;font-family:var(--mono);outline:none}
+</style>
+<section class="term"><div class="hd">Terminal <span style="flex:1"></span><button id="tcls">Clear</button></div><div class="tout" id="tout"></div><div class="tin"><span>&gt;</span><input id="tin" placeholder="np. WHERE, HERE p1, DO LMOVE p1, PRINT x" autocomplete="off" spellcheck="false"></div></section>
+</section>
+<div class="divider" id="divider" title="Przeciągnij"></div>
+<section class="right">
+<style>
+.view{position:relative;flex:1;min-height:240px;background:linear-gradient(#dfe4ea,#b9c2cc)}
+:root[data-theme=dark] .view{background:linear-gradient(#262c33,#14181c)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .view{background:linear-gradient(#262c33,#14181c)}}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.vtb{position:absolute;top:8px;left:8px;display:flex;gap:4px;flex-wrap:wrap}
+.vtb button{min-height:30px;padding:3px 8px;font-size:12px;background:rgba(255,255,255,.82);border-color:rgba(0,0,0,.15);color:#1b2128}
+.vtb button.on{background:var(--warn)}
+.vinfo{position:absolute;right:8px;bottom:8px;font:12px/1.4 var(--mono);background:rgba(15,18,21,.72);color:#e8eef3;padding:6px 8px;border-radius:5px;white-space:pre;pointer-events:none}
+.vload{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut)}
+</style>
+<div class="view" id="view"><div class="vload" id="vload">Ładowanie widoku 3D…</div>
+  <div class="vtb"><button id="v-reset">Widok</button><button id="v-top">Z góry</button><button id="v-trail" class="on">Ślad TCP</button><button id="v-pts" class="on">Punkty</button><button id="v-clear">Wyczyść ślad</button><button id="v-pend">Pendant</button></div>
+  <div class="vinfo" id="vinfo"></div></div>
+<style>
+.pend{background:#2b2f35;color:#e8ecef;padding:10px;border-top:4px solid #1b1e22;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:10px}
+.pend.hide{display:none}
+.pscr{background:#0d1418;border:2px solid #101215;border-radius:6px;padding:8px;font:12px/1.45 var(--mono);color:#cde9d8;min-height:180px;display:flex;flex-direction:column;gap:4px}
+.pscr .l1{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}.pscr .tag{padding:0 5px;border-radius:3px;background:#24313a}
+.pscr .tag.y{background:var(--warn);color:#111}.pscr .tag.r{background:var(--err);color:#fff}.pscr .tag.g{background:var(--ok);color:#fff}
+.pscr table{border-collapse:collapse;width:100%}.pscr td{padding:1px 4px;text-align:right}.pscr td:nth-child(odd){color:#7fa394;text-align:left}
+.pscr .em{color:#ff8f87;white-space:normal}
+.pkeys{display:flex;flex-direction:column;gap:6px}
+.pk{display:grid;gap:5px}
+.pk button{background:#4a5059;border:1px solid #1d2024;color:#f2f4f6;border-radius:6px;min-height:36px;font-weight:600;font-size:12.5px;padding:3px 4px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25);touch-action:none;user-select:none}
+.pk button:active{transform:translateY(1px);box-shadow:none}
+.pk button.on{background:var(--warn);color:#111}.pk button.grn{background:#1f7a46}.pk button.org{background:#b85710}.pk button.blu{background:#2556a8}
+.pk button.held{background:var(--warn);color:#111}
+.estop{width:62px;height:62px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ff6a5f,#b3120c 70%);border:5px solid #f2c200!important;color:#fff!important;font-size:11px!important;box-shadow:0 3px 0 #6d0b07!important}
+.estop.on{background:radial-gradient(circle at 40% 35%,#8f1a14,#4d0805 70%)!important}
+.ksw{display:flex;align-items:center;gap:8px}
+.ptop{display:flex;justify-content:space-between;align-items:center;gap:8px;grid-column:1/-1}
+.ptop .t{font-weight:700;letter-spacing:.5px;color:#aab3bb;font-size:12px}
+.pteach{display:flex;gap:5px}.pteach input{background:#1b1f23;border-color:#14171a;color:#fff;width:100%}
+@media(max-width:560px){.pend{grid-template-columns:1fr}}
+</style>
+<div class="pend" id="pend">
+  <div class="ptop"><span class="t">TEACH PENDANT</span>
+    <div class="ksw"><div class="pk" style="grid-template-columns:auto auto"><button id="pd-teach" class="blu">TEACH</button><button id="pd-rep">REPEAT</button></div>
+    <button class="estop" id="pd-estop" title="Emergency stop">E-STOP</button></div></div>
+  <div class="pscr" id="pscr"></div>
+  <div class="pkeys">
+    <div class="pk" style="grid-template-columns:repeat(3,1fr)"><button id="pd-en" title="Przycisk zezwolenia (trzymaj lub kliknij 2× aby zablokować)">A ENABLE</button><button id="pd-int">INTERP</button><button id="pd-reset">RESET</button></div>
+    <div class="pk" style="grid-template-columns:1fr 1fr 1fr 1fr" id="pd-jog"></div>
+    <div class="pk" style="grid-template-columns:repeat(4,1fr)"><button id="pd-spm">SPEED −</button><button id="pd-spp">SPEED +</button><button id="pd-motor" class="grn">MOTOR ON</button><button id="pd-home">HOME</button></div>
+    <div class="pk" style="grid-template-columns:repeat(3,1fr)"><button id="pd-cycle" class="grn">CYCLE START</button><button id="pd-hold" class="org">HOLD / RUN</button><button id="pd-check" title="Krok programu (CHECK FWD)">CHECK ▶</button></div>
+    <div class="pteach"><input id="pd-pname" list="pt-list" placeholder="punkt, np. p1"><div class="pk" style="flex:none;grid-template-columns:auto"><button id="pd-rec" class="blu">REC (HERE)</button></div></div>
+  </div>
+</div>
+</section>
+</main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ===================== AS Sim core: math, kinematics, AS language, VM =====================
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const KIN = { D1: 200, L2: 250, L3: 250, L6: 78 };
+const LIM = [[-158, 158], [-90, 127], [0, 168], [-240, 240], [-120, 120], [-360, 360]];
+const VMAX = [38, 26, 26, 67.5, 67.5, 128.5];
+const LIN_MAX = 250, TEACH_LIN = 60, TEACH_JT = 12, ROT_MAX = 90;
+
+// ---------- 4x4 row-major matrices ----------
+const M = {
+  I() { return [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]; },
+  mul(a, b) { const r = new Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[i*4+k] * b[k*4+j]; r[i*4+j] = s; } return r; },
+  T(x, y, z) { return [1,0,0,x, 0,1,0,y, 0,0,1,z, 0,0,0,1]; },
+  Rz(d) { const c = Math.cos(d*D2R), s = Math.sin(d*D2R); return [c,-s,0,0, s,c,0,0, 0,0,1,0, 0,0,0,1]; },
+  Ry(d) { const c = Math.cos(d*D2R), s = Math.sin(d*D2R); return [c,0,s,0, 0,1,0,0, -s,0,c,0, 0,0,0,1]; },
+  Rx(d) { const c = Math.cos(d*D2R), s = Math.sin(d*D2R); return [1,0,0,0, 0,c,-s,0, 0,s,c,0, 0,0,0,1]; },
+  inv(m) { // rigid transform inverse
+    const r = [m[0],m[4],m[8],0, m[1],m[5],m[9],0, m[2],m[6],m[10],0, 0,0,0,1];
+    r[3] = -(r[0]*m[3] + r[1]*m[7] + r[2]*m[11]);
+    r[7] = -(r[4]*m[3] + r[5]*m[7] + r[6]*m[11]);
+    r[11] = -(r[8]*m[3] + r[9]*m[7] + r[10]*m[11]);
+    return r;
+  },
+  pos(m) { return [m[3], m[7], m[11]]; },
+  fromXYZOAT(v) { return M.mul(M.mul(M.mul(M.T(v[0], v[1], v[2]), M.Rz(v[3])), M.Ry(v[4])), M.Rz(v[5])); },
+  toXYZOAT(m) {
+    const r13 = m[2], r23 = m[6], r33 = m[10], r31 = m[8], r32 = m[9];
+    const sA = Math.hypot(r13, r23);
+    let o, a, t;
+    if (sA > 1e-6) { a = Math.atan2(sA, r33) * R2D; o = Math.atan2(r23, r13) * R2D; t = Math.atan2(r32, -r31) * R2D; }
+    else if (r33 > 0) { a = 0; o = 0; t = Math.atan2(m[4], m[0]) * R2D; }
+    else { a = 180; o = 0; t = Math.atan2(m[4], m[5]) * R2D; }
+    return [m[3], m[7], m[11], o, a, t].map(x => Math.abs(x) < 5e-7 ? 0 : x);
+  },
+};
+const n180 = a => { a = ((a + 180) % 360 + 360) % 360 - 180; return a; };
+const v3 = {
+  sub: (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]], add: (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]],
+  sc: (a, s) => [a[0]*s, a[1]*s, a[2]*s], dot: (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2],
+  cr: (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]], len: a => Math.hypot(a[0], a[1], a[2]),
+};
+// quaternions [w,x,y,z]
+function m2q(m) {
+  const t = m[0] + m[5] + m[10]; let w, x, y, z;
+  if (t > 0) { const s = Math.sqrt(t + 1) * 2; w = s/4; x = (m[9]-m[6])/s; y = (m[2]-m[8])/s; z = (m[4]-m[1])/s; }
+  else if (m[0] > m[5] && m[0] > m[10]) { const s = Math.sqrt(1 + m[0] - m[5] - m[10]) * 2; w = (m[9]-m[6])/s; x = s/4; y = (m[1]+m[4])/s; z = (m[2]+m[8])/s; }
+  else if (m[5] > m[10]) { const s = Math.sqrt(1 + m[5] - m[0] - m[10]) * 2; w = (m[2]-m[8])/s; x = (m[1]+m[4])/s; y = s/4; z = (m[6]+m[9])/s; }
+  else { const s = Math.sqrt(1 + m[10] - m[0] - m[5]) * 2; w = (m[4]-m[1])/s; x = (m[2]+m[8])/s; y = (m[6]+m[9])/s; z = s/4; }
+  return [w, x, y, z];
+}
+function q2m(q, p) {
+  const [w, x, y, z] = q;
+  return [1-2*(y*y+z*z), 2*(x*y-w*z), 2*(x*z+w*y), p[0], 2*(x*y+w*z), 1-2*(x*x+z*z), 2*(y*z-w*x), p[1], 2*(x*z-w*y), 2*(y*z+w*x), 1-2*(x*x+y*y), p[2], 0,0,0,1];
+}
+function slerp(a, b, t) {
+  let d = a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3];
+  if (d < 0) { b = b.map(v => -v); d = -d; }
+  if (d > 0.9995) { const r = a.map((v, i) => v + (b[i] - v) * t); const l = Math.hypot(...r); return r.map(v => v / l); }
+  const th = Math.acos(d), s = Math.sin(th), wa = Math.sin((1 - t) * th) / s, wb = Math.sin(t * th) / s;
+  return a.map((v, i) => v * wa + b[i] * wb);
+}
+const qAngle = (a, b) => { const d = Math.abs(a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3]); return 2 * Math.acos(Math.min(1, d)) * R2D; };
+
+// ---------- kinematics ----------
+function FK(j) {
+  let m = M.Rz(j[0]);
+  m = M.mul(m, M.T(0, 0, KIN.D1)); const sh = M.pos(m);
+  m = M.mul(m, M.Ry(j[1])); m = M.mul(m, M.T(0, 0, KIN.L2)); const el = M.pos(m);
+  m = M.mul(m, M.Ry(j[2])); m = M.mul(m, M.T(0, 0, KIN.L3)); const wr = M.pos(m);
+  m = M.mul(m, M.Rz(j[3])); m = M.mul(m, M.Ry(j[4])); m = M.mul(m, M.Rz(j[5])); m = M.mul(m, M.T(0, 0, KIN.L6));
+  return { m, sh, el, wr };
+}
+const inLim = (i, v) => v >= LIM[i][0] - 1e-6 && v <= LIM[i][1] + 1e-6;
+function nearestWrap(i, v, cur) { // choose v+360k closest to cur, prefer within limits
+  let best = null;
+  for (let k = -2; k <= 2; k++) { const c = v + 360 * k; if (!inLim(i, c)) continue; if (best === null || Math.abs(c - cur) < Math.abs(best - cur)) best = c; }
+  if (best === null) { best = v; for (let k = -2; k <= 2; k++) { const c = v + 360*k; if (Math.abs(c - cur) < Math.abs(best - cur)) best = c; } }
+  return best;
+}
+// IK: flange matrix -> joints nearest to cur. returns {j} or {err:{code,msg}}
+function IK(F, cur) {
+  const W = [F[3] - KIN.L6 * F[2], F[7] - KIN.L6 * F[6], F[11] - KIN.L6 * F[10]];
+  const rxy = Math.hypot(W[0], W[1]);
+  const base = rxy < 1e-3 ? cur[0] : Math.atan2(W[1], W[0]) * R2D;
+  const sols = []; let reach = false;
+  for (const s of [1, -1]) {
+    let j1 = s === 1 ? base : base + 180; j1 = nearestWrap(0, n180(j1), cur[0]);
+    const r = s * rxy, z = W[2] - KIN.D1;
+    const c3 = (r*r + z*z - KIN.L2*KIN.L2 - KIN.L3*KIN.L3) / (2 * KIN.L2 * KIN.L3);
+    if (c3 > 1 + 1e-9 || c3 < -1 - 1e-9) continue;
+    reach = true;
+    const j3 = Math.acos(Math.max(-1, Math.min(1, c3))) * R2D;
+    const j2 = n180((Math.atan2(r, z) - Math.atan2(KIN.L3 * Math.sin(j3*D2R), KIN.L2 + KIN.L3 * Math.cos(j3*D2R))) * R2D);
+    const Rw = M.mul(M.mul(M.Ry(-(j2 + j3)), M.Rz(-j1)), [F[0],F[1],F[2],0, F[4],F[5],F[6],0, F[8],F[9],F[10],0, 0,0,0,1]);
+    const r13 = Rw[2], r23 = Rw[6], r33 = Rw[10], r31 = Rw[8], r32 = Rw[9];
+    const s5 = Math.hypot(r13, r23);
+    let wr;
+    if (s5 < 1e-5) { // wrist singular
+      const j4 = cur[3], tot = Math.atan2(Rw[4], Rw[0]) * R2D;
+      if (r33 > 0) wr = [[j4, 0, tot - j4]]; else wr = [[j4, 180, -tot + j4]];
+    } else {
+      const j5 = Math.atan2(s5, r33) * R2D, j4 = Math.atan2(r23, r13) * R2D, j6 = Math.atan2(r32, -r31) * R2D;
+      wr = [[j4, j5, j6], [j4 + 180, -j5, j6 + 180]];
+    }
+    for (const w of wr) {
+      const j = [j1, j2, j3, nearestWrap(3, n180(w[0]), cur[3]), n180(w[1]), nearestWrap(5, n180(w[2]), cur[5])];
+      sols.push(j);
+    }
+  }
+  if (!reach) return { err: ERR.reach() };
+  const wts = [3, 3, 2, 1, 1, 1];
+  const cost = j => j.reduce((s, v, i) => s + wts[i] * Math.abs(v - cur[i]), 0);
+  const ok = sols.filter(j => j.every((v, i) => inLim(i, v)));
+  if (ok.length) { ok.sort((a, b) => cost(a) - cost(b)); return { j: ok[0] }; }
+  sols.sort((a, b) => cost(a) - cost(b));
+  const bad = sols[0].findIndex((v, i) => !inLim(i, v));
+  return { err: ERR.range(bad + 1), j: sols[0] };
+}
+
+// ---------- errors (format modelled on Kawasaki AS controllers) ----------
+class ASErr extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+const ERR = {
+  syntax: d => new ASErr('P0101', 'Syntax error.' + (d ? ' ' + d : '')),
+  unknown: w => new ASErr('P0102', 'Unknown instruction: ' + w),
+  noEnd: b => new ASErr('P0103', 'END missing for ' + b + '.'),
+  extraEnd: () => new ASErr('P0104', 'END without matching block.'),
+  label: l => new ASErr('P0105', 'Label ' + l + ' does not exist.'),
+  noProg: p => new ASErr('P0106', 'Program "' + p + '" does not exist.'),
+  undef: v => new ASErr('P1001', 'Variable is not defined. (' + v + ')'),
+  motor: () => new ASErr('P1002', 'Motor power is OFF.'),
+  teachRun: () => new ASErr('P1003', 'Cannot execute in TEACH mode.'),
+  repJog: () => new ASErr('P1004', 'Cannot jog in REPEAT mode.'),
+  inErr: () => new ASErr('P1005', 'Error is not reset. Press RESET.'),
+  zero: () => new ASErr('P1006', 'Zeroing is not completed.'),
+  range: n => new ASErr('E1013', 'Destination is out of motion range. (JT' + n + ')'),
+  reach: () => new ASErr('E1014', 'Destination is out of reach.'),
+  path: n => new ASErr('E1015', 'Cannot move along straight line. (JT' + n + ' / singularity)'),
+  circle: () => new ASErr('E1016', 'Cannot make circular path (points are on one line).'),
+  c2: () => new ASErr('P1017', 'C2MOVE without preceding C1MOVE.'),
+  div0: () => new ASErr('P1018', 'Division by zero.'),
+  type: d => new ASErr('P1019', 'Illegal data type.' + (d ? ' (' + d + ')' : '')),
+  running: () => new ASErr('P1020', 'Program is running.'),
+  estop: () => new ASErr('E0001', 'Emergency stop is pushed.'),
+  noPrime: () => new ASErr('P1021', 'No program selected.'),
+  notUp: p => new ASErr('P1022', 'Program "' + p + '" is not uploaded to the controller.'),
+  sig: s => new ASErr('P1023', 'Illegal signal number. (' + s + ')'),
+  jog: n => new ASErr('E1013', 'JT' + n + ' reached software motion limit.'),
+};
+
+// ---------- tokenizer ----------
+function tokenize(s) {
+  const out = []; let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === ' ' || c === '\t') { i++; continue; }
+    if (c === ';') break;
+    if (c === '"') { let j = i + 1; while (j < s.length && s[j] !== '"') j++; if (j >= s.length) throw ERR.syntax('Missing closing quote.'); out.push({ t: 'str', v: s.slice(i + 1, j) }); i = j + 1; continue; }
+    if (/[0-9.]/.test(c) && /[0-9]/.test(s[i] === '.' ? s[i+1] || '' : c)) { const m = /^(\d+\.?\d*|\.\d+)(E[+-]?\d+)?/i.exec(s.slice(i)); out.push({ t: 'num', v: parseFloat(m[0]) }); i += m[0].length; continue; }
+    if (/[A-Za-z_$#]/.test(c)) { const m = /^[$#]?[A-Za-z_][A-Za-z0-9_.]*/.exec(s.slice(i)); if (!m) throw ERR.syntax('Unexpected "' + c + '".'); out.push({ t: 'id', v: m[0], u: m[0].toUpperCase() }); i += m[0].length; continue; }
+    const two = s.substr(i, 2);
+    if (['==', '<>', '!=', '<=', '>=', '=<', '=>'].includes(two)) { out.push({ t: 'op', v: two === '=<' ? '<=' : two === '=>' ? '>=' : two === '!=' ? '<>' : two }); i += 2; continue; }
+    if ('+-*/^()[],=<>:'.includes(c)) { out.push({ t: 'op', v: c }); i++; continue; }
+    throw ERR.syntax('Unexpected character "' + c + '".');
+  }
+  return out;
+}
+const stripComment = s => { let q = false; for (let i = 0; i < s.length; i++) { if (s[i] === '"') q = !q; if (s[i] === ';' && !q) return s.slice(0, i); } return s; };
+
+// ---------- expression parser (Pratt) ----------
+const BINP = { OR: 1, XOR: 1, BOR: 1, AND: 2, BAND: 2, '==': 4, '<>': 4, '<': 4, '>': 4, '<=': 4, '>=': 4, '+': 5, '-': 5, '*': 6, '/': 6, MOD: 6, '^': 8 };
+class TS {
+  constructor(toks) { this.k = toks; this.i = 0; }
+  peek(o = 0) { return this.k[this.i + o]; }
+  next() { return this.k[this.i++]; }
+  eof() { return this.i >= this.k.length; }
+  isOp(v) { const t = this.peek(); return t && t.t === 'op' && t.v === v; }
+  isKw(v) { const t = this.peek(); return t && t.t === 'id' && t.u === v; }
+  op(v) { if (!this.isOp(v)) throw ERR.syntax('"' + v + '" expected.'); this.i++; }
+  kw(v) { if (!this.isKw(v)) throw ERR.syntax(v + ' expected.'); this.i++; }
+  end() { if (!this.eof()) throw ERR.syntax('Unexpected "' + this.peek().v + '".'); }
+  rest() { return this.k.slice(this.i).map(t => t.v).join(''); }
+}
+function binOf(t) { if (!t) return null; if (t.t === 'op' && BINP[t.v]) return t.v; if (t.t === 'id' && BINP[t.u]) return t.u; return null; }
+function pExpr(ts, minP = 0) {
+  let left = pUnary(ts);
+  for (;;) {
+    const op = binOf(ts.peek()); if (!op) break;
+    const p = BINP[op]; if (p < minP) break;
+    ts.next();
+    const right = pExpr(ts, op === '^' ? p : p + 1);
+    left = { k: 'bin', op, a: left, b: right };
+  }
+  return left;
+}
+function pUnary(ts) {
+  const t = ts.peek(); if (!t) throw ERR.syntax('Expression expected.');
+  if (t.t === 'op' && t.v === '-') { ts.next(); return { k: 'un', op: '-', a: pExpr(ts, 7) }; }
+  if (t.t === 'op' && t.v === '+') { ts.next(); return pExpr(ts, 7); }
+  if (t.t === 'id' && (t.u === 'NOT' || t.u === 'COM')) { ts.next(); return { k: 'un', op: t.u, a: pExpr(ts, 3) }; }
+  return pPrimary(ts);
+}
+function pPrimary(ts) {
+  const t = ts.next();
+  if (t.t === 'num') return { k: 'num', v: t.v };
+  if (t.t === 'str') return { k: 'str', v: t.v };
+  if (t.t === 'op' && t.v === '(') { const e = pExpr(ts); ts.op(')'); return e; }
+  if (t.t === 'id') {
+    if (t.u === 'SHIFT' && ts.isOp('(')) { ts.next(); const p = pExpr(ts); ts.kw('BY'); const x = pExpr(ts); ts.op(','); const y = pExpr(ts); ts.op(','); const z = pExpr(ts); ts.op(')'); return { k: 'shift', p, x, y, z }; }
+    if (ts.isOp('(')) { ts.next(); const args = []; if (!ts.isOp(')')) { args.push(pExpr(ts)); while (ts.isOp(',')) { ts.next(); args.push(pExpr(ts)); } } ts.op(')'); return { k: 'call', f: t.u, args }; }
+    if (ts.isOp('[')) { ts.next(); const idx = pExpr(ts); ts.op(']'); return { k: 'var', name: t.v.toLowerCase(), idx }; }
+    return { k: 'var', name: t.v.toLowerCase(), raw: t.u };
+  }
+  throw ERR.syntax('Unexpected "' + t.v + '".');
+}
+function pVarRef(ts) {
+  const t = ts.next(); if (!t || t.t !== 'id') throw ERR.syntax('Variable name expected.');
+  if (ts.isOp('[')) { ts.next(); const idx = pExpr(ts); ts.op(']'); return { k: 'var', name: t.v.toLowerCase(), idx }; }
+  return { k: 'var', name: t.v.toLowerCase() };
+}
+function pList(ts) { const a = [pExpr(ts)]; while (ts.isOp(',')) { ts.next(); a.push(pExpr(ts)); } return a; }
+
+// ---------- statement parser ----------
+const MOTION = ['JMOVE', 'LMOVE', 'C1MOVE', 'C2MOVE', 'HOME', 'JAPPRO', 'LAPPRO', 'JDEPART', 'LDEPART', 'DRAW', 'TDRAW', 'JUMP', 'DRIVE', 'ALIGN'];
+const KEYWORDS = new Set([...MOTION, 'SPEED', 'ACCEL', 'DECEL', 'ACCURACY', 'TOOL', 'BASE', 'SIGNAL', 'PULSE', 'DLYSIG', 'SWAIT', 'TWAIT', 'OPENI', 'CLOSEI', 'OPEN', 'CLOSE', 'IF', 'ELSE', 'END', 'FOR', 'WHILE', 'DO', 'UNTIL', 'CASE', 'VALUE', 'ANY', 'GOTO', 'CALL', 'RETURN', 'HALT', 'STOP', 'PAUSE', 'POINT', 'HERE', 'DECOMPOSE', 'PRINT', 'TYPE', 'BITS', 'TIMER', 'ERESET', 'CP', 'BREAK', 'DELAY', 'ZPOWER']);
+function parseStmt(line) {
+  const ts = new TS(tokenize(line));
+  if (ts.eof()) return { op: 'nop' };
+  const f = ts.peek();
+  if (f.t !== 'id') throw ERR.syntax('Instruction expected.');
+  const w = f.u;
+  // assignment
+  if (!KEYWORDS.has(w) || ((w === 'TIMER') && false)) {
+    const target = pVarRef(ts);
+    if (!ts.isOp('=')) throw ERR.unknown(f.v);
+    ts.next(); const e = pExpr(ts); ts.end();
+    return { op: 'assign', target, e };
+  }
+  ts.next();
+  const S = (o) => { ts.end(); return o; };
+  switch (w) {
+    case 'JMOVE': case 'LMOVE': return S({ op: 'move', kind: w[0], p: pExpr(ts) });
+    case 'C1MOVE': return S({ op: 'c1', p: pExpr(ts) });
+    case 'C2MOVE': return S({ op: 'c2', p: pExpr(ts) });
+    case 'HOME': return S({ op: 'home', n: ts.eof() ? null : pExpr(ts) });
+    case 'JAPPRO': case 'LAPPRO': { const p = pExpr(ts); ts.op(','); return S({ op: 'appro', kind: w[0], p, d: pExpr(ts) }); }
+    case 'JDEPART': case 'LDEPART': return S({ op: 'depart', kind: w[0], d: pExpr(ts) });
+    case 'DRAW': case 'TDRAW': {
+      const a = []; for (let k = 0; k < 7 && !ts.eof(); k++) { if (ts.isOp(',')) { a.push(null); ts.next(); continue; } a.push(pExpr(ts)); if (ts.isOp(',')) ts.next(); }
+      return S({ op: 'draw', tool: w === 'TDRAW', a });
+    }
+    case 'JUMP': { const p = pExpr(ts); ts.op(','); return S({ op: 'jump', p, h: pExpr(ts) }); }
+    case 'DRIVE': { const a = pList(ts); if (a.length < 2) throw ERR.syntax('DRIVE joint,angle[,speed]'); return S({ op: 'drive', a }); }
+    case 'ALIGN': return S({ op: 'align' });
+    case 'SPEED': {
+      const v = pExpr(ts); let unit = '%', always = false;
+      const rest = ts.rest().toUpperCase();
+      if (/^MM\/S/.test(rest)) unit = 'mm/s'; else if (/^MM\/MIN/.test(rest)) unit = 'mm/min'; else if (/^S(ALWAYS)?$/.test(rest)) unit = 's';
+      if (/ALWAYS$/.test(rest)) always = true;
+      if (rest && !/^(MM\/S|MM\/MIN|S)?(ALWAYS)?$/.test(rest)) throw ERR.syntax('SPEED value [MM/S|MM/MIN|S] [ALWAYS]');
+      return { op: 'speed', v, unit, always };
+    }
+    case 'ACCEL': case 'DECEL': case 'ACCURACY': {
+      const v = pExpr(ts); const rest = ts.rest().toUpperCase();
+      if (rest && !/^(ALWAYS|FINE|FINEALWAYS)$/.test(rest)) throw ERR.syntax(w + ' value [ALWAYS]');
+      return { op: w.toLowerCase(), v, always: /ALWAYS/.test(rest) };
+    }
+    case 'TOOL': case 'BASE': {
+      if (ts.isKw('NULL')) { ts.next(); return S({ op: w.toLowerCase(), p: null }); }
+      return S({ op: w.toLowerCase(), p: pExpr(ts) });
+    }
+    case 'SIGNAL': return S({ op: 'signal', a: pList(ts) });
+    case 'PULSE': case 'DLYSIG': { const a = pList(ts); return { op: w.toLowerCase(), a }; }
+    case 'SWAIT': return S({ op: 'swait', a: pList(ts) });
+    case 'TWAIT': case 'DELAY': return S({ op: 'twait', t: pExpr(ts) });
+    case 'OPENI': case 'OPEN': return S({ op: 'hand', close: false });
+    case 'CLOSEI': case 'CLOSE': return S({ op: 'hand', close: true });
+    case 'IF': {
+      const c = pExpr(ts);
+      if (ts.isKw('THEN')) { ts.next(); return S({ op: 'if', c }); }
+      if (ts.isKw('GOTO')) { ts.next(); const l = ts.next(); if (!l || l.t !== 'num') throw ERR.syntax('Label expected.'); return S({ op: 'ifgoto', c, l: String(l.v) }); }
+      throw ERR.syntax('THEN expected.');
+    }
+    case 'ELSE': return S({ op: 'else' });
+    case 'END': return S({ op: 'end' });
+    case 'FOR': {
+      const v = pVarRef(ts); ts.op('='); const a = pExpr(ts); ts.kw('TO'); const b = pExpr(ts);
+      let st = { k: 'num', v: 1 }; if (ts.isKw('STEP')) { ts.next(); st = pExpr(ts); }
+      return S({ op: 'for', v, a, b, st });
+    }
+    case 'WHILE': { const c = pExpr(ts); ts.kw('DO'); return S({ op: 'while', c }); }
+    case 'DO': return S({ op: 'do' });
+    case 'UNTIL': return S({ op: 'until', c: pExpr(ts) });
+    case 'CASE': { const e = pExpr(ts); ts.kw('OF'); return S({ op: 'case', e }); }
+    case 'VALUE': { const a = pList(ts); ts.op(':'); return S({ op: 'value', a }); }
+    case 'ANY': { ts.op(':'); return S({ op: 'any' }); }
+    case 'GOTO': { const l = ts.next(); if (!l || l.t !== 'num') throw ERR.syntax('Label expected.'); return S({ op: 'goto', l: String(l.v) }); }
+    case 'CALL': { const n = ts.next(); if (!n || n.t !== 'id') throw ERR.syntax('Program name expected.'); if (ts.isOp('(')) { ts.next(); ts.op(')'); } return S({ op: 'call', name: n.v.toLowerCase() }); }
+    case 'RETURN': return S({ op: 'ret' });
+    case 'HALT': case 'STOP': return S({ op: 'halt' });
+    case 'PAUSE': return S({ op: 'pause' });
+    case 'BREAK': case 'CP': return { op: 'nop' };
+    case 'POINT': {
+      if (ts.isOp('/')) { ts.next(); ts.next(); }
+      const t = pVarRef(ts); ts.op('='); return S({ op: 'point', target: t, e: pExpr(ts) });
+    }
+    case 'HERE': return S({ op: 'here', target: pVarRef(ts) });
+    case 'DECOMPOSE': { const t = pVarRef(ts); ts.op('='); return S({ op: 'decompose', target: t, e: pExpr(ts) }); }
+    case 'PRINT': case 'TYPE': {
+      if (ts.peek() && ts.peek().t === 'num' && ts.peek(1) && ts.peek(1).t === 'op' && ts.peek(1).v === ':') { ts.next(); ts.next(); }
+      if (ts.eof()) return { op: 'print', a: [] };
+      const a = []; for (;;) { if (ts.isOp('/')) { ts.next(); const f = ts.next(); a.push({ k: 'fmt', v: f ? f.u : '' }); } else a.push(pExpr(ts)); if (!ts.isOp(',')) break; ts.next(); }
+      return S({ op: 'print', a });
+    }
+    case 'BITS': { const s = pExpr(ts); ts.op(','); const n = pExpr(ts); ts.op('='); return S({ op: 'bits', s, n, e: pExpr(ts) }); }
+    case 'TIMER': { const n = pExpr(ts); ts.op('='); return S({ op: 'timer', n, e: pExpr(ts) }); }
+    case 'ERESET': return S({ op: 'nop' });
+    case 'ZPOWER': return { op: 'nop' };
+  }
+  throw ERR.unknown(f.v);
+}
+
+// ---------- compiler: lines -> flat code ----------
+function compile(src) {
+  const lines = src.split(/\r?\n/); const code = []; const errors = []; const labels = {}; const stack = []; const gotos = [];
+  lines.forEach((raw, li) => {
+    const ln = li + 1;
+    let s = stripComment(raw).trim();
+    if (!s || /^\.(PROGRAM|END)/i.test(s)) return;
+    const lm = /^(\d+)(\s+|$)(.*)$/.exec(s);
+    if (lm) { if (labels[lm[1]] !== undefined) errors.push({ line: ln, err: ERR.syntax('Label ' + lm[1] + ' defined twice.') }); labels[lm[1]] = code.length; s = lm[3].trim(); if (!s) return; }
+    const cm = /^((?:VALUE\b[^:]*|ANY\s*):)(.+)$/i.exec(s);
+    if (cm) { proc(cm[1], ln); proc(cm[2].trim(), ln); } else proc(s, ln);
+  });
+  function proc(s, ln) {
+    let st;
+    try { st = parseStmt(s); } catch (e) { errors.push({ line: ln, err: e instanceof ASErr ? e : ERR.syntax(e.message) }); return; }
+    st.line = ln;
+    const emit = o => { o.line = ln; code.push(o); return o; };
+    const top = stack[stack.length - 1];
+    switch (st.op) {
+      case 'nop': return;
+      case 'if': { const jz = emit({ op: 'jz', c: st.c }); stack.push({ t: 'IF', jz, ln }); return; }
+      case 'else': { if (!top || top.t !== 'IF' || top.els) { errors.push({ line: ln, err: ERR.syntax('ELSE without IF.') }); return; } const j = emit({ op: 'jmp' }); top.jz.to = code.length; top.jz = null; top.els = j; return; }
+      case 'for': { const slot = 'f' + code.length; emit({ op: 'forinit', v: st.v, a: st.a, b: st.b, st: st.st, slot }); const test = emit({ op: 'fortest', v: st.v, slot }); stack.push({ t: 'FOR', test, ti: code.length - 1, slot, v: st.v, ln }); return; }
+      case 'while': { const ti = code.length; const jz = emit({ op: 'jz', c: st.c }); stack.push({ t: 'WHILE', jz, ti, ln }); return; }
+      case 'do': stack.push({ t: 'DO', start: code.length, ln }); return;
+      case 'until': { if (!top || top.t !== 'DO') { errors.push({ line: ln, err: ERR.syntax('UNTIL without DO.') }); return; } stack.pop(); emit({ op: 'jz', c: st.c, to: top.start }); return; }
+      case 'case': { const slot = 'c' + code.length; emit({ op: 'caseinit', e: st.e, slot }); stack.push({ t: 'CASE', slot, pend: null, ends: [], ln }); return; }
+      case 'value': case 'any': {
+        if (!top || top.t !== 'CASE') { errors.push({ line: ln, err: ERR.syntax(st.op.toUpperCase() + ' without CASE.') }); return; }
+        if (top.started) top.ends.push(emit({ op: 'jmp' }));
+        if (top.pend) top.pend.to = code.length;
+        top.started = true;
+        top.pend = st.op === 'value' ? emit({ op: 'casetest', slot: top.slot, a: st.a }) : null;
+        return;
+      }
+      case 'end': {
+        const b = stack.pop();
+        if (!b) { errors.push({ line: ln, err: ERR.extraEnd() }); return; }
+        if (b.t === 'IF') { if (b.jz) b.jz.to = code.length; if (b.els) b.els.to = code.length; }
+        else if (b.t === 'FOR') { emit({ op: 'forinc', v: b.v, slot: b.slot }); emit({ op: 'jmp', to: b.ti }); b.test.to = code.length; }
+        else if (b.t === 'WHILE') { emit({ op: 'jmp', to: b.ti }); b.jz.to = code.length; }
+        else if (b.t === 'CASE') { if (b.pend) b.pend.to = code.length; b.ends.forEach(j => j.to = code.length); }
+        else if (b.t === 'DO') { errors.push({ line: ln, err: ERR.syntax('DO block must end with UNTIL.') }); }
+        return;
+      }
+      case 'goto': case 'ifgoto': gotos.push(emit(st)); return;
+      default: emit(st);
+    }
+  }
+  stack.forEach(b => errors.push({ line: b.ln, err: ERR.noEnd(b.t) }));
+  gotos.forEach(g => { if (labels[g.l] === undefined) errors.push({ line: g.line, err: ERR.label(g.l) }); else g.to = labels[g.l]; });
+  code.push({ op: 'ret', line: lines.length, implicit: true });
+  errors.sort((a, b) => a.line - b.line);
+  return { code, errors };
+}
+
+// ---------- AS-file import / export ----------
+const fmt3 = v => (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3);
+function exportAS(sim) {
+  let out = '';
+  for (const [n, p] of Object.entries(sim.programs)) out += '.PROGRAM ' + n + '()\n' + p.src.replace(/\s+$/, '').split('\n').map(l => l).join('\n') + '\n.END\n';
+  const T = [], J = [], R = [], S = [];
+  for (const [n, v] of Object.entries(sim.vars)) {
+    if (v && v.T) T.push(n + ' ' + M.toXYZOAT(v.m).map(fmt3).join(' '));
+    else if (v && v.J) J.push(n.replace(/^#/, '#') + ' ' + v.j.map(fmt3).join(' '));
+    else if (typeof v === 'number') R.push(n + ' = ' + v);
+    else if (typeof v === 'string') S.push(n + ' "' + v + '"');
+  }
+  if (T.length) out += '.TRANS\n' + T.join('\n') + '\n.END\n';
+  if (J.length) out += '.JOINTS\n' + J.join('\n') + '\n.END\n';
+  if (R.length) out += '.REALS\n' + R.join('\n') + '\n.END\n';
+  if (S.length) out += '.STRINGS\n' + S.join('\n') + '\n.END\n';
+  return out;
+}
+function importAS(text, fallbackName) {
+  const res = { programs: {}, vars: {} };
+  const lines = text.split(/\r?\n/); let mode = null, cur = null, buf = [];
+  if (!/^\s*\.(PROGRAM|TRANS|JOINTS|REALS)/im.test(text)) { res.programs[fallbackName] = text; return res; }
+  for (const l of lines) {
+    const t = l.trim(); let m;
+    if ((m = /^\.PROGRAM\s+([A-Za-z_][\w.]*)/i.exec(t))) { mode = 'P'; cur = m[1].toLowerCase(); buf = []; continue; }
+    if (/^\.(TRANS|JOINTS|REALS|STRINGS)/i.test(t)) { mode = t.slice(1, 2).toUpperCase(); continue; }
+    if (/^\.END/i.test(t)) { if (mode === 'P') res.programs[cur] = buf.join('\n'); mode = null; continue; }
+    if (mode === 'P') buf.push(l.replace(/^  /, ''));
+    else if (mode === 'T' || mode === 'J') { const p = t.split(/\s+/); if (p.length >= 7) { const v = p.slice(1, 7).map(Number); res.vars[p[0].toLowerCase()] = mode === 'T' ? { T: true, m: M.fromXYZOAT(v) } : { J: true, j: v }; } }
+    else if (mode === 'R') { const m2 = /^(\S+)\s*=\s*(\S+)/.exec(t); if (m2) res.vars[m2[1].toLowerCase()] = Number(m2[2]); }
+    else if (mode === 'S') { const m2 = /^(\S+)\s+"(.*)"/.exec(t); if (m2) res.vars[m2[1].toLowerCase()] = m2[2]; }
+  }
+  return res;
+}
+
+
+</script>
+<script>
+// ===================== Simulated controller: state, evaluator, motion, VM =====================
+const isPose = v => v && v.T === true, isJoint = v => v && v.J === true;
+const TRUE = -1;
+class Sim {
+  constructor() {
+    this.j = [0, 0, 90, 0, 90, 0];
+    this.zeroed = false; this.motor = false; this.mode = 'TEACH'; this.estop = false; this.error = null;
+    this.dryRun = false; this.monitor = 100; this.warp = 1; this.time = 0;
+    this.home = [0, 0, 90, 0, 90, 0];
+    this.tools = { 1: [0, 0, 55, 0, 0, 0], 2: [0, 0, 0, 0, 0, 0], 3: [0, 0, 0, 0, 0, 0] };
+    this.toolNo = 1; this.toolM = null; this.baseM = null;
+    this.out = {}; this.inp = {}; this.timers = {};
+    this.gripSig = 1;
+    this.vars = {}; this.programs = {}; this.prime = null;
+    this.run = null; this.motion = null; this.jog = null; this.pendingSigs = [];
+    this.jogCfg = { mode: 'JOINT', speed: 3, stepDist: 1, stepSpeed: 10 };
+    this.speed = { v: 100, unit: '%' }; this.nextSpeed = null; this.accel = 100; this.decel = 100; this.nextAccel = null; this.nextDecel = null;
+    this.repCont = false; this.stepOnce = false;
+    this.listeners = {}; this.trail = []; this.works = [];
+  }
+  on(ev, f) { (this.listeners[ev] = this.listeners[ev] || []).push(f); }
+  emit(ev, ...a) { (this.listeners[ev] || []).forEach(f => f(...a)); }
+  log(s, cls) { this.emit('log', s, cls); }
+  changed() { this.emit('change'); }
+
+  // ---- frames ----
+  toolMat() { if (this.toolM) return this.toolM; if (!this.toolNo) return M.I(); return M.fromXYZOAT(this.tools[this.toolNo] || [0,0,0,0,0,0]); }
+  tcp(j = this.j) { return M.mul(FK(j).m, this.toolMat()); }
+  ikTcp(T, cur = this.j) { return IK(M.mul(T, M.inv(this.toolMat())), cur); }
+  isHome() { return this.j.every((v, i) => Math.abs(v - this.home[i]) < 0.5); }
+
+  // ---- error handling ----
+  interruptMotion() {
+    const r = this.run; this.motion = null;
+    if (r && r.wait && r.wait.t === 'motion' && r.motionPc !== undefined) { r.stack[r.stack.length - 1].pc = r.motionPc; r.wait = null; if (r.jumpStage) r.jumpStage--; }
+  }
+  fail(e, where) {
+    if (!(e instanceof ASErr)) { console.error(e); e = new ASErr('P9999', String(e.message || e)); }
+    this.error = { code: e.code, msg: e.message, where };
+    this.interruptMotion(); this.jog = null;
+    if (this.run) this.run.held = true;
+    this.log('(' + e.code + ') ' + e.message + (where ? '  ' + where : ''), 'err');
+    this.emit('error', this.error); this.changed();
+  }
+  reset() {
+    if (this.estop) { this.log('Release EMERGENCY STOP first.', 'warn'); return; }
+    if (this.error) { this.error = null; this.log('Error reset.', 'sys'); }
+    this.changed();
+  }
+  canMove(fromProgram) {
+    if (this.estop) throw ERR.estop();
+    if (this.error) throw ERR.inErr();
+    if (!this.zeroed) throw ERR.zero();
+    if (!this.motor && !this.dryRun) throw ERR.motor();
+  }
+  setMotor(on) {
+    if (on) { if (this.estop) return this.fail(ERR.estop()); if (this.error) { this.log('Reset the error before MOTOR ON.', 'warn'); return; } this.motor = true; this.log('Motor power ON.', 'sys'); }
+    else { this.motor = false; this.interruptMotion(); this.jog = null; if (this.run) this.run.held = true; this.log('Motor power OFF.', 'sys'); }
+    this.changed();
+  }
+  setMode(m) {
+    if (this.run && !this.run.held) { this.fail(ERR.running()); return; }
+    this.mode = m; this.jog = null; this.log('Mode: ' + m, 'sys'); this.changed();
+  }
+  setEstop(on) {
+    this.estop = on;
+    if (on) { this.motor = false; this.interruptMotion(); this.jog = null; if (this.run) this.run.held = true; this.fail(ERR.estop()); }
+    else { this.log('EMERGENCY STOP released. Press RESET.', 'sys'); this.changed(); }
+  }
+  zero() {
+    if (this.run && !this.run.held) return this.fail(ERR.running());
+    this.zeroed = true; this.log('Zeroing completed.', 'sys'); this.changed();
+  }
+
+  // ---- I/O ----
+  sig(n) {
+    n = Math.round(n);
+    if (n >= 1 && n <= 64) return !!this.out[n];
+    if (n >= 1001 && n <= 1064) return !!this.inp[n];
+    if (n >= 2001 && n <= 2256) return !!this.out[n];
+    throw ERR.sig(n);
+  }
+  setSig(n, on) {
+    n = Math.round(n);
+    if (n >= 1001 && n <= 1064) { this.inp[n] = on; }
+    else if ((n >= 1 && n <= 64) || (n >= 2001 && n <= 2256)) { this.out[n] = on; if (n === this.gripSig) this.emit('grip', on); }
+    else throw ERR.sig(n);
+    this.changed();
+  }
+  signal(list) { for (const s of list) { if (s === 0) continue; this.setSig(Math.abs(s), s > 0); } }
+
+  // ---- evaluator ----
+  num(v, what) { if (typeof v === 'boolean') return v ? TRUE : 0; if (typeof v !== 'number') throw ERR.type(what || 'number expected'); return v; }
+  pose(v) { if (isPose(v)) return v.m; if (isJoint(v)) return this.tcp(v.j); throw ERR.type('pose expected'); }
+  key(node) { return node.idx ? node.name + '[' + Math.round(this.num(this.ev(node.idx))) + ']' : node.name; }
+  getVar(node) {
+    const k = this.key(node);
+    if (k in this.vars) return this.vars[k];
+    const u = node.name.toUpperCase();
+    if (u === 'TRUE' || u === 'ON') return TRUE;
+    if (u === 'FALSE' || u === 'OFF') return 0;
+    if (u === 'PI') return Math.PI;
+    if (u === 'HERE') return { T: true, m: this.tcp() };
+    if (u === '#HERE') return { J: true, j: this.j.slice() };
+    if (u === 'NULL') return { T: true, m: M.I() };
+    throw ERR.undef(k);
+  }
+  ev(n) {
+    switch (n.k) {
+      case 'num': return n.v;
+      case 'str': return n.v;
+      case 'var': return this.getVar(n);
+      case 'shift': { const m = this.pose(this.ev(n.p)).slice(); m[3] += this.num(this.ev(n.x)); m[7] += this.num(this.ev(n.y)); m[11] += this.num(this.ev(n.z)); return { T: true, m }; }
+      case 'un': { const a = this.ev(n.a); if (n.op === '-') { if (isPose(a)) return { T: true, m: M.inv(a.m) }; return -this.num(a); } if (n.op === 'NOT') return this.num(a) ? 0 : TRUE; return ~this.num(a); }
+      case 'bin': {
+        const a = this.ev(n.a), b = this.ev(n.b);
+        if (n.op === '+' && (isPose(a) || isPose(b))) return { T: true, m: M.mul(this.pose(a), this.pose(b)) };
+        if (n.op === '-' && isPose(a) && isPose(b)) return { T: true, m: M.mul(a.m, M.inv(b.m)) };
+        if (n.op === '+' && (typeof a === 'string' || typeof b === 'string')) return String(a) + String(b);
+        if ((n.op === '==' || n.op === '<>') && typeof a === 'string' && typeof b === 'string') return (a === b) === (n.op === '==') ? TRUE : 0;
+        const x = this.num(a), y = this.num(b);
+        switch (n.op) {
+          case '+': return x + y; case '-': return x - y; case '*': return x * y;
+          case '/': if (y === 0) throw ERR.div0(); return x / y;
+          case 'MOD': if (y === 0) throw ERR.div0(); return x % y;
+          case '^': return Math.pow(x, y);
+          case '==': return x === y ? TRUE : 0; case '<>': return x !== y ? TRUE : 0;
+          case '<': return x < y ? TRUE : 0; case '>': return x > y ? TRUE : 0; case '<=': return x <= y ? TRUE : 0; case '>=': return x >= y ? TRUE : 0;
+          case 'AND': return x && y ? TRUE : 0; case 'OR': return x || y ? TRUE : 0; case 'XOR': return (!!x) !== (!!y) ? TRUE : 0;
+          case 'BAND': return x & y; case 'BOR': return x | y;
+        }
+        throw ERR.syntax('Operator ' + n.op);
+      }
+      case 'call': return this.fn(n.f, n.args);
+    }
+    throw ERR.syntax();
+  }
+  fn(f, args) {
+    const A = i => this.ev(args[i]), N = i => this.num(A(i));
+    const need = k => { if (args.length < k) throw ERR.syntax(f + ': missing argument.'); };
+    switch (f) {
+      case 'SIN': need(1); return Math.sin(N(0) * D2R); case 'COS': need(1); return Math.cos(N(0) * D2R); case 'TAN': need(1); return Math.tan(N(0) * D2R);
+      case 'ASIN': return Math.asin(N(0)) * R2D; case 'ACOS': return Math.acos(N(0)) * R2D; case 'ATAN': return Math.atan(N(0)) * R2D;
+      case 'ATAN2': need(2); return Math.atan2(N(0), N(1)) * R2D;
+      case 'SQRT': case 'SQR': return Math.sqrt(N(0)); case 'ABS': return Math.abs(N(0)); case 'INT': return Math.trunc(N(0));
+      case 'SIGN': return Math.sign(N(0)); case 'MAX': return Math.max(...args.map((_, i) => N(i))); case 'MIN': return Math.min(...args.map((_, i) => N(i)));
+      case 'RANDOM': return Math.random();
+      case 'SIG': { need(1); return args.every((_, i) => { const s = N(i); return s < 0 ? !this.sig(-s) : this.sig(s); }) ? TRUE : 0; }
+      case 'DX': return this.pose(A(0))[3]; case 'DY': return this.pose(A(0))[7]; case 'DZ': return this.pose(A(0))[11];
+      case 'DISTANCE': { need(2); const a = this.pose(A(0)), b = this.pose(A(1)); return Math.hypot(a[3]-b[3], a[7]-b[7], a[11]-b[11]); }
+      case 'INRANGE': { const p = A(0); if (isJoint(p)) { const bad = p.j.findIndex((v, i) => !inLim(i, v)); return bad < 0 ? 0 : 1 << bad; } const r = this.ikTcp(p.m || this.pose(p)); return r.err ? (r.err.code === 'E1014' ? 128 : 1) : 0; }
+      case 'TRANS': { const v = [0,0,0,0,0,0].map((d, i) => i < args.length ? N(i) : 0); return { T: true, m: M.fromXYZOAT(v) }; }
+      case 'RX': return { T: true, m: M.Rx(N(0)) }; case 'RY': return { T: true, m: M.Ry(N(0)) }; case 'RZ': return { T: true, m: M.Rz(N(0)) };
+      case '#PPOINT': { const v = [0,0,0,0,0,0].map((d, i) => i < args.length ? N(i) : 0); return { J: true, j: v }; }
+      case 'HERE': return { T: true, m: this.tcp() };
+      case 'VAL': return parseFloat(String(A(0))) || 0;
+      case '$ENCODE': return args.map((_, i) => { const v = A(i); return typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toFixed(3)) : String(v); }).join('');
+      case 'LEN': return String(A(0)).length;
+      case '$LEFT': return String(A(0)).slice(0, N(1)); case '$RIGHT': { const s = String(A(0)); return s.slice(Math.max(0, s.length - N(1))); }
+      case 'TIMER': return this.time - (this.timers[N(0)] || 0);
+      case 'BITS': { const s = N(0), k = N(1); let v = 0; for (let i = 0; i < k; i++) if (this.sig(s + i)) v |= 1 << i; return v; }
+      case 'TASK': return this.run ? 1 : 0;
+    }
+    throw ERR.syntax('Unknown function ' + f + '.');
+  }
+  assign(target, val) {
+    const k = this.key(target);
+    if (k.startsWith('$') && typeof val !== 'string') throw ERR.type('string expected');
+    if (!k.startsWith('$') && typeof val === 'string') throw ERR.type('string variable must start with $');
+    if (k.startsWith('#') && !isJoint(val)) throw ERR.type('joint value expected');
+    this.vars[k] = val; this.emit('vars');
+  }
+
+  // ---- speeds ----
+  takeSpeed() { const s = this.nextSpeed || this.speed; this.nextSpeed = null; const a = this.nextAccel ?? this.accel, d = this.nextDecel ?? this.decel; this.nextAccel = this.nextDecel = null; return { s, a, d }; }
+  rates(sp) {
+    const mon = this.monitor / 100; let pct, lin;
+    if (sp.unit === '%') { pct = sp.v; lin = LIN_MAX * sp.v / 100; }
+    else if (sp.unit === 'mm/s') { lin = sp.v; pct = sp.v / LIN_MAX * 100; }
+    else if (sp.unit === 'mm/min') { lin = sp.v / 60; pct = lin / LIN_MAX * 100; }
+    else { pct = 100; lin = LIN_MAX; }
+    pct = Math.min(100, Math.max(0.01, pct)); lin = Math.min(LIN_MAX, Math.max(0.01, lin));
+    let jv = VMAX.map(v => v * pct / 100 * mon), lv = lin * mon, rv = ROT_MAX * pct / 100 * mon;
+    if (this.mode === 'TEACH') { jv = jv.map(v => Math.min(v, TEACH_JT)); lv = Math.min(lv, TEACH_LIN); rv = Math.min(rv, TEACH_JT * 2); }
+    return { jv, lv, rv };
+  }
+
+  // ---- motion builders ----
+  makeMotion(samples, T, prof, failErr) {
+    const ta = Math.min(0.35 * 100 / Math.max(prof.a, 1), T * 0.5 + 0.01), td = Math.min(0.35 * 100 / Math.max(prof.d, 1), T * 0.5 + 0.01);
+    const total = T + (ta + td) / 2;
+    return { samples, T: total, t: 0, ta, td, failErr };
+  }
+  sProfile(mo, t) {
+    const { T, ta, td } = mo; if (t <= 0) return 0; if (t >= T) return 1;
+    const v = 1 / (T - ta / 2 - td / 2);
+    if (t < ta) return 0.5 * v * t * t / ta;
+    if (t > T - td) { const r = T - t; return 1 - 0.5 * v * r * r / td; }
+    return v * (t - ta / 2);
+  }
+  jointMotion(target, sp) {
+    const r = this.rates(sp.s); const d = target.map((v, i) => v - this.j[i]);
+    const T = Math.max(0.05, ...d.map((x, i) => Math.abs(x) / r.jv[i]));
+    return this.makeMotion([this.j.slice(), target.slice()], T, sp);
+  }
+  pathMotion(poseAt, sp, cartLen, rotLen) {
+    const r = this.rates(sp.s);
+    const Tc = Math.max(cartLen / r.lv, rotLen / r.rv, 0.05);
+    const N = Math.max(2, Math.min(600, Math.ceil(Math.max(cartLen / 2, rotLen / 1.5, 2))));
+    const samples = [this.j.slice()]; let cur = this.j.slice(), err = null, Tj = 0;
+    for (let k = 1; k <= N; k++) {
+      const res = this.ikTcp(poseAt(k / N), cur);
+      if (res.err) { err = res.err; break; }
+      const dj = res.j.map((v, i) => Math.abs(v - cur[i]));
+      const big = dj.findIndex(x => x > 25);
+      if (big >= 0) { err = ERR.path(big + 1); break; }
+      Tj += Math.max(...dj.map((x, i) => x / VMAX[i]));
+      samples.push(res.j); cur = res.j;
+    }
+    if (err && samples.length < 2) throw err;
+    const frac = (samples.length - 1) / N;
+    const T = Math.max(Tc * frac, Tj / (this.monitor / 100));
+    return this.makeMotion(samples, T, sp, err);
+  }
+  linearTo(T1, sp) {
+    { const chk = this.ikTcp(T1); if (chk.err) throw chk.err; }
+    const T0 = this.tcp(); const p0 = M.pos(T0), p1 = M.pos(T1); const q0 = m2q(T0), q1 = m2q(T1);
+    return this.pathMotion(s => q2m(slerp(q0, q1, s), v3.add(p0, v3.sc(v3.sub(p1, p0), s))), sp, v3.len(v3.sub(p1, p0)), qAngle(q0, q1));
+  }
+  circleTo(Tv, T2, sp) {
+    { const chk = this.ikTcp(T2); if (chk.err) throw chk.err; }
+    const T0 = this.tcp(); const P0 = M.pos(T0), P1 = M.pos(Tv), P2 = M.pos(T2);
+    const a = v3.sub(P1, P0), b = v3.sub(P2, P0), n = v3.cr(a, b), nn = v3.dot(n, n);
+    if (nn < 1e-3 * v3.len(a) * v3.len(b)) throw ERR.circle();
+    const c = v3.add(P0, v3.sc(v3.add(v3.sc(v3.cr(b, n), v3.dot(a, a)), v3.sc(v3.cr(n, a), v3.dot(b, b))), 1 / (2 * nn)));
+    const u0 = v3.sub(P0, c), R = v3.len(u0), u = v3.sc(u0, 1 / R), w = v3.cr(v3.sc(n, 1 / Math.sqrt(nn)), u);
+    const ang = P => { const d = v3.sub(P, c); let t = Math.atan2(v3.dot(d, w), v3.dot(d, u)); if (t < 0) t += 2 * Math.PI; return t; };
+    const t1 = ang(P1), t2 = ang(P2); const tot = t1 < t2 ? t2 : t2 - 2 * Math.PI;
+    const q0 = m2q(T0), q2 = m2q(T2);
+    return this.pathMotion(s => { const t = tot * s; return q2m(slerp(q0, q2, s), v3.add(c, v3.add(v3.sc(u, R * Math.cos(t)), v3.sc(w, R * Math.sin(t))))); }, sp, R * Math.abs(tot), qAngle(q0, q2));
+  }
+  targetJoints(v) {
+    if (isJoint(v)) { const bad = v.j.findIndex((x, i) => !inLim(i, x)); if (bad >= 0) throw ERR.range(bad + 1); return v.j.slice(); }
+    const r = this.ikTcp(this.pose(v)); if (r.err) throw r.err; return r.j;
+  }
+  startMotion(mo) {
+    if (this.dryRun) { this.motion = null; return; }
+    this.motion = mo; this.changed();
+  }
+  // execute a motion statement (shared by programs and DO terminal cmd)
+  doMotion(st) {
+    const sp = this.takeSpeed();
+    switch (st.op) {
+      case 'move': { const v = this.ev(st.p); if (st.kind === 'J') return this.startMotion(this.jointMotion(this.targetJoints(v), sp)); if (isJoint(v)) this.targetJoints(v); return this.startMotion(this.linearTo(this.pose(v), sp)); }
+      case 'home': { const n = st.n ? this.num(this.ev(st.n)) : 1; return this.startMotion(this.jointMotion((n === 2 && this.home2) ? this.home2 : this.home, sp)); }
+      case 'appro': { const T = M.mul(this.pose(this.ev(st.p)), M.T(0, 0, -this.num(this.ev(st.d)))); return this.startMotion(st.kind === 'J' ? this.jointMotion(this.targetJoints({ T: true, m: T }), sp) : this.linearTo(T, sp)); }
+      case 'depart': { const T = M.mul(this.tcp(), M.T(0, 0, -this.num(this.ev(st.d)))); return this.startMotion(st.kind === 'J' ? this.jointMotion(this.targetJoints({ T: true, m: T }), sp) : this.linearTo(T, sp)); }
+      case 'draw': {
+        const v = st.a.map(e => e ? this.num(this.ev(e)) : 0); while (v.length < 6) v.push(0);
+        if (st.a[6]) { sp.s = { v: v[6], unit: '%' }; }
+        const d = M.mul(M.mul(M.mul(M.T(v[0], v[1], v[2]), M.Rx(v[3])), M.Ry(v[4])), M.Rz(v[5]));
+        const cur = this.tcp(); let T;
+        if (st.tool) T = M.mul(cur, d);
+        else { const R = M.mul(M.mul(M.Rx(v[3]), M.Ry(v[4])), M.Rz(v[5])); const p = M.pos(cur); T = M.mul(M.T(p[0] + v[0], p[1] + v[1], p[2] + v[2]), M.mul(R, [cur[0],cur[1],cur[2],0, cur[4],cur[5],cur[6],0, cur[8],cur[9],cur[10],0, 0,0,0,1])); }
+        return this.startMotion(this.linearTo(T, sp));
+      }
+      case 'drive': {
+        const jt = Math.round(this.num(this.ev(st.a[0]))), deg = this.num(this.ev(st.a[1]));
+        if (jt < 1 || jt > 6) throw ERR.syntax('Joint number 1-6.');
+        if (st.a[2]) sp.s = { v: this.num(this.ev(st.a[2])), unit: '%' };
+        const t = this.j.slice(); t[jt - 1] += deg; if (!inLim(jt - 1, t[jt - 1])) throw ERR.range(jt);
+        return this.startMotion(this.jointMotion(t, sp));
+      }
+      case 'align': {
+        const cur = this.tcp(); const z = [cur[2], cur[6], cur[10]]; const ax = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+        const best = ax.reduce((b, a) => v3.dot(a, z) > v3.dot(b, z) ? a : b);
+        const xo = [cur[0], cur[4], cur[8]]; let y = v3.cr(best, xo); if (v3.len(y) < 1e-6) y = v3.cr(best, [cur[1], cur[5], cur[9]]); y = v3.sc(y, 1 / v3.len(y)); const x = v3.cr(y, best);
+        const T = [x[0], y[0], best[0], cur[3], x[1], y[1], best[1], cur[7], x[2], y[2], best[2], cur[11], 0, 0, 0, 1];
+        return this.startMotion(this.jointMotion(this.targetJoints({ T: true, m: T }), sp));
+      }
+    }
+  }
+
+  // ---- per-frame update ----
+  tick(dtReal) {
+    const dt = dtReal * this.warp; this.time += dt;
+    // delayed signals
+    if (this.pendingSigs.length) { this.pendingSigs = this.pendingSigs.filter(p => { if (this.time >= p.at) { try { this.setSig(p.s, p.on); } catch (e) {} return false; } return true; }); }
+    if (this.motion) this.stepMotion(dt);
+    if (this.jog) this.stepJog(dt);
+    if (this.run && !this.run.held && !this.error) this.stepVM(dt);
+  }
+  stepMotion(dt) {
+    const mo = this.motion; mo.t += dt;
+    const s = this.sProfile(mo, mo.t);
+    const n = mo.samples.length - 1, x = s * n, i = Math.min(n - 1, Math.floor(x)), f = x - i;
+    const a = mo.samples[i], b = mo.samples[i + 1];
+    this.j = a.map((v, k) => v + (b[k] - v) * f);
+    this.emit('pose');
+    if (mo.t >= mo.T) {
+      this.j = mo.samples[n].slice(); this.motion = null;
+      if (mo.failErr) { this.interruptMotion(); this.fail(mo.failErr, this.where()); }
+      this.changed();
+    }
+  }
+
+  // ---- jog ----
+  jogStart(axis, dir) {
+    try {
+      if (this.mode !== 'TEACH') throw ERR.repJog();
+      if (this.run && !this.run.held) throw ERR.running();
+      this.canMove();
+      if (this.motion) return;
+      const c = this.jogCfg;
+      if (c.speed === 1) { // inching: one step
+        if (c.mode === 'JOINT') { const t = this.j.slice(); t[axis] += dir * c.stepDist; if (!inLim(axis, t[axis])) throw ERR.jog(axis + 1); this.startMotion(this.jointMotion(t, { s: { v: c.stepSpeed, unit: '%' }, a: 100, d: 100 })); }
+        else { const T = this.jogTarget(axis, dir * c.stepDist); const r = this.ikTcp(T); if (r.err) throw r.err; this.startMotion(this.jointMotion(r.j, { s: { v: c.stepSpeed, unit: '%' }, a: 100, d: 100 })); }
+        return;
+      }
+      this.jog = { axis, dir };
+      this.changed();
+    } catch (e) { this.fail(e); }
+  }
+  jogStop() { if (this.jog) { this.jog = null; this.changed(); } }
+  jogTarget(axis, amt) {
+    const cur = this.tcp(); const mode = this.jogCfg.mode;
+    if (axis < 3) { const d = [0, 0, 0]; d[axis] = amt; return mode === 'TOOL' ? M.mul(cur, M.T(...d)) : M.mul(M.T(...d), cur); }
+    const R = [M.Rx, M.Ry, M.Rz][axis - 3](amt);
+    if (mode === 'TOOL') return M.mul(cur, R);
+    const p = M.pos(cur); return M.mul(M.mul(M.mul(M.T(...p), R), M.T(-p[0], -p[1], -p[2])), cur);
+  }
+  stepJog(dt) {
+    const { axis, dir } = this.jog; const c = this.jogCfg; const lvl = [0, 0, 1, 2, 3, 4][c.speed];
+    const jv = [0, 2, 4, 8, 12][lvl], lv = [0, 5, 10, 30, 60][lvl];
+    try {
+      if (!this.motor) throw ERR.motor();
+      if (c.mode === 'JOINT') {
+        const t = this.j.slice(); t[axis] += dir * jv * dt;
+        if (!inLim(axis, t[axis])) { t[axis] = Math.max(LIM[axis][0], Math.min(LIM[axis][1], t[axis])); this.j = t; this.emit('pose'); throw ERR.jog(axis + 1); }
+        this.j = t;
+      } else {
+        const amt = axis < 3 ? dir * lv * dt : dir * jv * dt;
+        const r = this.ikTcp(this.jogTarget(axis, amt));
+        if (r.err) throw r.err;
+        if (r.j.some((v, i) => Math.abs(v - this.j[i]) > 15)) throw ERR.path(r.j.findIndex((v, i) => Math.abs(v - this.j[i]) > 15) + 1);
+        this.j = r.j;
+      }
+      this.emit('pose');
+    } catch (e) { this.jog = null; this.fail(e); }
+  }
+
+  // ---- teaching ----
+  here(name, joint) {
+    name = name.toLowerCase();
+    if (joint && !name.startsWith('#')) name = '#' + name;
+    this.vars[name] = joint || name.startsWith('#') ? { J: true, j: this.j.slice() } : { T: true, m: this.tcp() };
+    this.log('Point ' + name + ' taught.', 'sys'); this.emit('vars'); this.changed();
+  }
+
+  // ---- programs ----
+  upload(name) {
+    const p = this.programs[name]; const c = compile(p.src);
+    p.errors = c.errors;
+    if (!c.errors.length) { p.code = c.code; p.upSrc = p.src; }
+    return c.errors;
+  }
+  where() { if (!this.run) return ''; const f = this.run.stack[this.run.stack.length - 1]; if (!f) return ''; const ins = this.programs[f.prog]?.code?.[Math.max(0, f.pc - 1)]; return 'Program: ' + f.prog + '  Step: ' + (this.run.lastLine || (ins ? ins.line : '?')); }
+  execute(name, cycles = 1) {
+    try {
+      if (this.run && !this.run.held) throw ERR.running();
+      name = (name || this.prime || '').toLowerCase();
+      if (!name) throw ERR.noPrime();
+      if (!this.programs[name]) throw ERR.noProg(name);
+      if (!this.programs[name].code) throw ERR.notUp(name);
+      this.canMove();
+      this.prime = name;
+      this.run = { root: name, stack: [{ prog: name, pc: 0, slots: {} }], cycles, held: false, wait: null, c1: null, lastLine: 0, paused: false };
+      this.speed = { v: 100, unit: '%' }; this.nextSpeed = null; this.accel = this.decel = 100; this.toolM = null;
+      this.log('Program ' + name + ' started.' + (this.mode === 'TEACH' ? ' (TEACH: speed limited)' : ''), 'sys');
+      this.changed();
+    } catch (e) { this.fail(e); }
+  }
+  cycleStart() {
+    if (this.run && this.run.held) {
+      try { if (this.error) throw ERR.inErr(); this.canMove(); this.run.held = false; this.run.paused = false; this.log('Program resumed.', 'sys'); this.changed(); } catch (e) { this.fail(e); }
+      return;
+    }
+    this.execute(this.prime, this.repCont ? Infinity : 1);
+  }
+  hold() { if (this.run && !this.run.held) { this.run.held = true; this.interruptMotion(); this.log('HOLD. Press CYCLE START to continue.', 'sys'); this.changed(); } }
+  abort() { if (this.run) { this.run = null; this.motion = null; this.log('Program aborted.', 'sys'); this.changed(); } }
+  stepNext() { // step-once / check forward
+    if (this.run && this.run.held && !this.error) { this.run.held = false; this.run.single = true; this.changed(); return; }
+    if (!this.run) { const prev = this.stepOnce; this.execute(this.prime, 1); if (this.run) this.run.single = true; }
+  }
+  stepVM(dt) {
+    const r = this.run; let budget = 5000;
+    while (budget-- > 0 && this.run === r && !r.held && !this.error) {
+      if (r.wait) {
+        const w = r.wait;
+        if (w.t === 'motion') { if (this.motion) return; }
+        else if (w.t === 'time') { w.left -= dt; dt = 0; if (w.left > 0) return; }
+        else if (w.t === 'sig') { try { if (!w.list.every(s => s < 0 ? !this.sig(-s) : this.sig(s))) return; } catch (e) { return this.fail(e, this.where()); } }
+        r.wait = null;
+        if (r.single || this.stepOnce) { r.held = true; r.single = false; this.changed(); return; }
+      }
+      const f = r.stack[r.stack.length - 1];
+      const prog = this.programs[f.prog];
+      const ins = prog.code[f.pc];
+      if (!ins) { this.finishFrame(); continue; }
+      r.lastLine = ins.line; r.lastProg = f.prog;
+      const pcBefore = f.pc;
+      try { this.exec(ins, f); }
+      catch (e) { f.pc = pcBefore; return this.fail(e, this.where()); }
+      if (this.run !== r) return;
+      if (!r.wait && (r.single || this.stepOnce) && !['jz', 'jmp', 'forinit', 'fortest', 'forinc', 'caseinit', 'casetest'].includes(ins.op)) { r.held = true; r.single = false; this.changed(); return; }
+    }
+  }
+  finishFrame() {
+    const r = this.run; r.stack.pop();
+    if (r.stack.length) return;
+    r.cycles--;
+    if (r.cycles > 0 && !this.error) { r.stack.push({ prog: r.root, pc: 0, slots: {} }); this.emit('cycle'); return; }
+    this.log('Program completed. (' + (r.root === '__tmp' ? 'motion command' : r.root) + ')', 'sys'); this.run = null; this.changed();
+  }
+  exec(ins, f) {
+    const r = this.run; f.pc++;
+    const W = (t, o = {}) => { r.wait = { t, ...o }; };
+    switch (ins.op) {
+      case 'jz': if (!this.num(this.ev(ins.c))) f.pc = ins.to; return;
+      case 'jmp': f.pc = ins.to; return;
+      case 'goto': f.pc = ins.to; return;
+      case 'ifgoto': if (this.num(this.ev(ins.c))) f.pc = ins.to; return;
+      case 'forinit': { this.assign(ins.v, this.num(this.ev(ins.a))); f.slots[ins.slot] = { b: this.num(this.ev(ins.b)), st: this.num(this.ev(ins.st)) }; return; }
+      case 'fortest': { const s = f.slots[ins.slot], v = this.num(this.getVar(ins.v)); if (s.st >= 0 ? v > s.b : v < s.b) f.pc = ins.to; return; }
+      case 'forinc': { const s = f.slots[ins.slot]; this.assign(ins.v, this.num(this.getVar(ins.v)) + s.st); return; }
+      case 'caseinit': f.slots[ins.slot] = this.ev(ins.e); return;
+      case 'casetest': { const x = f.slots[ins.slot]; if (!ins.a.some(e => this.ev(e) === x)) f.pc = ins.to; return; }
+      case 'assign': this.assign(ins.target, this.ev(ins.e)); return;
+      case 'point': { let v = this.ev(ins.e); if (ins.target.name.startsWith('#')) { if (isPose(v)) { const k = this.ikTcp(v.m); if (k.err) throw k.err; v = { J: true, j: k.j }; } } else if (isJoint(v)) v = { T: true, m: this.tcp(v.j) }; if (!isPose(v) && !isJoint(v)) throw ERR.type('pose expected'); this.assign(ins.target, v); return; }
+      case 'here': { const k = this.key(ins.target); this.vars[k] = k.startsWith('#') ? { J: true, j: this.j.slice() } : { T: true, m: this.tcp() }; this.emit('vars'); return; }
+      case 'decompose': { const v = this.ev(ins.e); const vals = isJoint(v) ? v.j : M.toXYZOAT(this.pose(v)); const base = ins.target.idx ? Math.round(this.num(this.ev(ins.target.idx))) : 0; vals.forEach((x, i) => { this.vars[ins.target.name + '[' + (base + i) + ']'] = x; }); this.emit('vars'); return; }
+      case 'print': { this.log(ins.a.map(e => { if (e.k === 'fmt') return ''; const v = this.ev(e); if (typeof v === 'number') return Number.isInteger(v) ? String(v) : v.toFixed(3); if (isPose(v)) return M.toXYZOAT(v.m).map(x => x.toFixed(3)).join(', '); if (isJoint(v)) return v.j.map(x => x.toFixed(3)).join(', '); return String(v); }).join(''), 'out'); return; }
+      case 'speed': { const v = { v: this.num(this.ev(ins.v)), unit: ins.unit }; if (ins.always) { this.speed = v; this.nextSpeed = null; } else this.nextSpeed = v; return; }
+      case 'accel': case 'decel': { const v = this.num(this.ev(ins.v)); if (ins.always) this[ins.op] = v; else this[ins.op === 'accel' ? 'nextAccel' : 'nextDecel'] = v; return; }
+      case 'accuracy': case 'base': return;
+      case 'tool': { if (!ins.p) { this.toolM = null; this.toolNo = 0; } else { const v = this.ev(ins.p); if (typeof v === 'number') { if (![0,1,2,3].includes(v)) throw ERR.syntax('TOOL 1-3'); this.toolNo = v; this.toolM = null; } else this.toolM = this.pose(v); } this.changed(); return; }
+      case 'signal': this.signal(ins.a.map(e => this.num(this.ev(e)))); return;
+      case 'pulse': { const s = this.num(this.ev(ins.a[0])), t = ins.a[1] ? this.num(this.ev(ins.a[1])) : 0.2; this.setSig(s, true); this.pendingSigs.push({ s, on: false, at: this.time + t }); return; }
+      case 'dlysig': { const s = this.num(this.ev(ins.a[0])), t = this.num(this.ev(ins.a[1])); this.sig(Math.abs(s)); this.pendingSigs.push({ s: Math.abs(s), on: s > 0, at: this.time + t }); return; }
+      case 'hand': this.setSig(this.gripSig, ins.close); return;
+      case 'swait': { const list = ins.a.map(e => this.num(this.ev(e))); list.forEach(s => this.sig(Math.abs(s))); W('sig', { list }); return; }
+      case 'twait': W('time', { left: Math.max(0, this.num(this.ev(ins.t))) }); return;
+      case 'bits': { const s = this.num(this.ev(ins.s)), n = this.num(this.ev(ins.n)), v = this.num(this.ev(ins.e)); for (let i = 0; i < n; i++) this.setSig(s + i, !!(v & (1 << i))); return; }
+      case 'timer': this.timers[this.num(this.ev(ins.n))] = this.time - this.num(this.ev(ins.e)); return;
+      case 'call': { if (!this.programs[ins.name]) throw ERR.noProg(ins.name); if (!this.programs[ins.name].code) throw ERR.notUp(ins.name); if (r.stack.length > 20) throw new ASErr('P1024', 'Too many nested CALLs.'); r.stack.push({ prog: ins.name, pc: 0, slots: {} }); return; }
+      case 'ret': f.pc--; this.finishFrame(); return;
+      case 'halt': this.log('Program halted. (' + f.prog + ' step ' + ins.line + ')', 'sys'); this.run = null; this.changed(); return;
+      case 'pause': r.held = true; this.log('PAUSE. Press CYCLE START to continue.', 'sys'); this.changed(); return;
+      case 'c1': { const v = this.ev(ins.p); r.c1 = this.pose(v); return; }
+      case 'c2': { if (!r.c1) throw ERR.c2(); this.canMove(); const v = this.pose(this.ev(ins.p)); const via = r.c1; r.c1 = null; r.motionPc = f.pc - 1; this.startMotion(this.circleTo(via, v, this.takeSpeed())); W('motion'); return; }
+      case 'move': case 'home': case 'appro': case 'depart': case 'draw': case 'jump': case 'drive': case 'align':
+        this.canMove();
+        if (r.c1) throw ERR.c2();
+        r.motionPc = f.pc - 1;
+        if (ins.op === 'jump') { // depart up, travel above target, descend
+          const h = this.num(this.ev(ins.h)), tgt = this.pose(this.ev(ins.p));
+          const sp = this.takeSpeed();
+          if (!r.jumpStage) r.jumpStage = 0;
+          const stage = r.jumpStage;
+          if (stage === 0) { this.startMotion(this.linearTo(M.mul(this.tcp(), M.T(0, 0, -h)), sp)); }
+          else if (stage === 1) { this.startMotion(this.linearTo(M.mul(tgt, M.T(0, 0, -h)), sp)); }
+          else { this.startMotion(this.linearTo(tgt, sp)); }
+          r.jumpStage = stage + 1;
+          if (r.jumpStage < 3) f.pc--; else r.jumpStage = 0;
+          if (stage < 2) this.nextSpeed = sp.s;
+          W('motion'); return;
+        }
+        this.doMotion(ins); W('motion'); return;
+      case 'nop': return;
+    }
+    throw ERR.unknown(ins.op);
+  }
+
+  // ---- monitor (terminal) commands ----
+  terminal(line) {
+    const s = stripComment(line).trim(); if (!s) return;
+    this.log('>' + s, 'cmd');
+    const up = s.toUpperCase(); const w = up.split(/\s+/)[0]; const arg = s.slice(w.length).trim();
+    try {
+      switch (w) {
+        case 'HELP': this.log('Commands: DO <instr>, EXECUTE [prog[,cycles]], PRIME prog, STEP, CONTINUE, HOLD, STOP/ABORT, ERESET, ZPOWER ON|OFF, ZZERO, SPEED n (monitor %), HERE p, POINT p = ..., PRINT expr, WHERE, DIRECTORY, LIST /L, LIST /R, TEACH, REPEAT, CPUTEMP, FREE, CLS', 'out'); return;
+        case 'DO': { const st = parseStmt(arg); if (['move', 'home', 'appro', 'depart', 'draw', 'drive', 'align'].includes(st.op)) { if (this.mode !== 'REPEAT') throw ERR.teachRun(); if (this.run && !this.run.held) throw ERR.running(); this.canMove(); this.doMotion(st); } else { const tmp = { stack: [], held: false }; const c = compile(arg); if (c.errors.length) throw c.errors[0].err; this.exec(c.code[0], { pc: 0, slots: {}, prog: '(DO)' }); } return; }
+        case 'EXECUTE': case 'EX': { const [p, c] = arg.split(','); this.execute(p ? p.trim() : this.prime, c ? (parseInt(c) < 0 ? Infinity : parseInt(c)) : 1); return; }
+        case 'PRIME': this.prime = arg.toLowerCase(); this.log('Program ' + this.prime + ' selected.', 'out'); this.changed(); return;
+        case 'STEP': case 'STPNEXT': this.stepNext(); return;
+        case 'CONTINUE': case 'RUN': this.cycleStart(); return;
+        case 'HOLD': case 'HALT': this.hold(); return;
+        case 'STOP': case 'ABORT': case 'KILL': this.abort(); return;
+        case 'ERESET': this.reset(); return;
+        case 'ZPOWER': this.setMotor(/ON/.test(up)); return;
+        case 'ZZERO': this.zero(); return;
+        case 'TEACH': this.setMode('TEACH'); return;
+        case 'REPEAT': this.setMode('REPEAT'); return;
+        case 'SPEED': { const v = parseFloat(arg); if (!(v > 0 && v <= 100)) throw ERR.syntax('SPEED 1-100'); this.monitor = v; this.log('Monitor speed ' + v + '%', 'out'); this.changed(); return; }
+        case 'REP_ONCE': this.repCont = !/ON/.test(up); this.changed(); return;
+        case 'STP_ONCE': this.stepOnce = /ON/.test(up); this.changed(); return;
+        case 'HERE': this.here(arg); return;
+        case 'WHERE': { const t = M.toXYZOAT(this.tcp()); const p = a => a.map(v => v.toFixed(3).padStart(10)).join(''); this.log('       JT1       JT2       JT3       JT4       JT5       JT6\n' + p(this.j) + '\n     X[mm]     Y[mm]     Z[mm]     O[deg]    A[deg]    T[deg]\n' + p(t), 'out'); return; }
+        case 'DIRECTORY': case 'DIR': this.log(Object.keys(this.programs).map(n => n + (this.programs[n].code ? '' : '  (not uploaded)')).join('\n') || '(no programs)', 'out'); return;
+        case 'LIST': {
+          const out = [];
+          for (const [k, v] of Object.entries(this.vars)) { if (/\/L|\/J/i.test(arg) && (isPose(v) || isJoint(v))) out.push(k.padEnd(14) + (isPose(v) ? M.toXYZOAT(v.m) : v.j).map(x => x.toFixed(3).padStart(10)).join('')); else if (/\/R/i.test(arg) && typeof v === 'number') out.push(k + ' = ' + v); else if (/\/S/i.test(arg) && typeof v === 'string') out.push(k + ' = "' + v + '"'); }
+          this.log(out.join('\n') || '(none)', 'out'); return;
+        }
+        case 'CPUTEMP': this.log('CPU temperature: 41.0 C (simulated)', 'out'); return;
+        case 'FREE': this.log('Free memory: 87% (simulated)', 'out'); return;
+        case 'CLS': this.emit('cls'); return;
+        case 'Z_USER': case 'Z_OUTSOURCE': case 'Z_INPULL': this.log('OK', 'out'); return;
+      }
+      const st = parseStmt(s);
+      if (['move', 'home', 'appro', 'depart', 'draw', 'drive', 'align', 'jump', 'c1', 'c2'].includes(st.op)) throw new ASErr('P1025', 'Motion instructions need DO, e.g.  DO LMOVE p1');
+      if (['assign', 'point', 'here', 'print', 'signal', 'tool', 'decompose', 'speed', 'pulse', 'bits', 'timer', 'hand'].includes(st.op)) { if (st.op === 'speed') { this.monitor = Math.min(100, this.num(this.ev(st.v))); this.changed(); return; } this.exec(st, { pc: 0, slots: {}, prog: '(terminal)' }); this.changed(); return; }
+      throw ERR.unknown(w);
+    } catch (e) { this.fail(e); }
+  }
+
+  // ---- persistence ----
+  serialize() {
+    const vars = {}; for (const [k, v] of Object.entries(this.vars)) vars[k] = isPose(v) ? { T: M.toXYZOAT(v.m) } : isJoint(v) ? { J: v.j } : v;
+    const programs = {}; for (const [k, p] of Object.entries(this.programs)) programs[k] = { src: p.src, upSrc: p.code ? p.upSrc : null };
+    return { v: 1, vars, programs, home: this.home, tools: this.tools, toolNo: this.toolNo, prime: this.prime, j: this.j, gripSig: this.gripSig };
+  }
+  load(d) {
+    if (!d || d.v !== 1) return false;
+    this.vars = {}; for (const [k, v] of Object.entries(d.vars || {})) this.vars[k] = v && v.T ? { T: true, m: M.fromXYZOAT(v.T) } : v && v.J ? { J: true, j: v.J } : v;
+    this.programs = {}; for (const [k, p] of Object.entries(d.programs || {})) { this.programs[k] = { src: p.src }; if (p.upSrc != null) { const c = compile(p.upSrc); if (!c.errors.length) { this.programs[k].code = c.code; this.programs[k].upSrc = p.upSrc; } } }
+    if (d.home) this.home = d.home; if (d.tools) this.tools = d.tools; if (d.toolNo != null) this.toolNo = d.toolNo; this.prime = d.prime || null; if (d.j) this.j = d.j; if (d.gripSig) this.gripSig = d.gripSig;
+    return true;
+  }
+}
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const f3 = v => (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3);
+const sim = new Sim();
+window.sim = sim;
+const STORE = 'astrener.v1';
+
+// ---------- extra controller helpers ----------
+Sim.prototype.goHome = function () {
+  try { if (this.run && !this.run.held) throw ERR.running(); this.canMove(); this.startMotion(this.jointMotion(this.home, { s: { v: 100, unit: '%' }, a: 100, d: 100 })); }
+  catch (e) { this.fail(e); }
+};
+Sim.prototype.runTemp = function (src) {
+  try {
+    if (this.run && !this.run.held) throw ERR.running();
+    const c = compile(src); if (c.errors.length) throw c.errors[0].err;
+    this.programs.__tmp = { src, upSrc: src, code: c.code };
+    const prev = this.prime; this.execute('__tmp', 1); this.prime = prev;
+  } catch (e) { this.fail(e); }
+};
+const userProgs = () => Object.keys(sim.programs).filter(n => !n.startsWith('__'));
+
+// ---------- example project (sample content) ----------
+function loadExample() {
+  sim.programs = {
+    main: { src: `; Przykład (do nauki): przełożenie 4 kostek do palety 2x2
+; p0 = pierwsza kostka, p6 = pierwsze miejsce na palecie
+SPEED 60 ALWAYS
+CALL open_clamp
+HOME
+FOR i = 0 TO 3
+  POINT pick = SHIFT(p0 BY i*40, 0, 0)
+  POINT place = SHIFT(p6 BY (i MOD 2)*40, INT(i/2)*40, 0)
+  LAPPRO pick, 50
+  SPEED 30 MM/S
+  LMOVE pick
+  CALL close_clamp
+  LDEPART 50
+  LAPPRO place, 50
+  SPEED 30 MM/S
+  LMOVE place
+  CALL open_clamp
+  LDEPART 50
+END
+HOME
+PRINT "Gotowe, przelozono ", i, " kostki"
+` },
+    open_clamp: { src: `SIGNAL -1\nTWAIT 0.5\n` },
+    close_clamp: { src: `SIGNAL 1\nTWAIT 0.5\n` },
+    okrag: { src: `; Ruch kołowy: C1MOVE (punkt pośredni) + C2MOVE (punkt końcowy)
+SPEED 40 ALWAYS
+JMOVE c_start
+C1MOVE c_mid
+C2MOVE c_end
+LMOVE c_start
+HOME
+` },
+  };
+  sim.vars = {
+    p0: { T: true, m: M.fromXYZOAT([260, -150, 12.5, 0, 180, 0]) },
+    p6: { T: true, m: M.fromXYZOAT([250, 130, 12.5, 0, 180, 0]) },
+    c_start: { T: true, m: M.fromXYZOAT([300, -80, 120, 0, 180, 0]) },
+    c_mid: { T: true, m: M.fromXYZOAT([380, 0, 120, 0, 180, 0]) },
+    c_end: { T: true, m: M.fromXYZOAT([300, 80, 120, 0, 180, 0]) },
+  };
+  sim.home = [0, 0, 90, 0, 90, 0]; sim.j = sim.home.slice(); sim.prime = 'main';
+  sim.tools = { 1: [0, 0, 55, 0, 0, 0], 2: [0, 0, 0, 0, 0, 0], 3: [0, 0, 0, 0, 0, 0] }; sim.toolNo = 1;
+  selProg = 'main';
+}
+let selProg = null;
+let saved = null; try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) {}
+if (!(saved && sim.load(saved) && userProgs().length)) loadExample();
+selProg = selProg || sim.prime || userProgs()[0];
+sim.j = sim.home.slice();
+let saveT = 0;
+const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(STORE, JSON.stringify(sim.serialize())); } catch (e) {} }, 600); };
+const _ser = sim.serialize.bind(sim);
+sim.serialize = () => { const d = _ser(); delete d.programs.__tmp; return d; };
+
+// ---------- dialog (alert/prompt/confirm are blocked) ----------
+const dlg = document.createElement('div');
+dlg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;place-items:center;z-index:50';
+dlg.innerHTML = '<div style="background:var(--pn2);border:1px solid var(--ln);border-radius:8px;padding:16px;width:min(460px,92vw);box-shadow:0 10px 30px rgba(0,0,0,.3)"><div id="dq" style="font-weight:600;margin-bottom:8px"></div><input id="di" style="width:100%;margin-bottom:10px"><textarea id="dt" style="width:100%;height:220px;font:12px var(--mono);margin-bottom:10px;display:none"></textarea><div style="display:flex;gap:8px;justify-content:flex-end"><button id="dc">Anuluj</button><button id="dok" class="pri">OK</button></div></div>';
+document.body.appendChild(dlg);
+function ask(q, def = '', opt = {}) {
+  return new Promise(res => {
+    $('dq').textContent = q; const i = $('di'), t = $('dt');
+    i.style.display = opt.noInput || opt.text ? 'none' : ''; t.style.display = opt.text ? '' : 'none';
+    i.value = def; t.value = opt.text || ''; $('dc').style.display = opt.noCancel ? 'none' : '';
+    dlg.style.display = 'grid'; (opt.text ? t : i).focus(); if (!opt.noInput && !opt.text) i.select();
+    const done = v => { dlg.style.display = 'none'; $('dok').onclick = $('dc').onclick = i.onkeydown = null; res(v); };
+    $('dok').onclick = () => done(opt.noInput || opt.text ? true : i.value.trim());
+    $('dc').onclick = () => done(null);
+    i.onkeydown = e => { if (e.key === 'Enter') $('dok').click(); if (e.key === 'Escape') done(null); };
+  });
+}
+
+// ---------- tabs ----------
+let curTab = 'programs'; try { curTab = localStorage.getItem('astrener.tab') || 'programs'; } catch (e) {}
+function showTab(t) {
+  curTab = t;
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('act', p.id === 'p-' + t));
+  try { localStorage.setItem('astrener.tab', t); } catch (e) {}
+  refresh();
+}
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (b) showTab(b.dataset.t); };
+
+// ---------- terminal ----------
+const tout = $('tout'); const hist = []; let hi = 0;
+sim.on('log', (s, cls) => { const d = document.createElement('div'); d.className = cls || 'out'; d.textContent = s; tout.appendChild(d); while (tout.childNodes.length > 600) tout.removeChild(tout.firstChild); tout.scrollTop = tout.scrollHeight; });
+sim.on('cls', () => { tout.textContent = ''; });
+$('tcls').onclick = () => { tout.textContent = ''; };
+$('tin').onkeydown = e => {
+  if (e.key === 'Enter') { const v = e.target.value; if (v.trim()) { hist.push(v); hi = hist.length; sim.terminal(v); } e.target.value = ''; }
+  else if (e.key === 'ArrowUp') { if (hi > 0) e.target.value = hist[--hi]; e.preventDefault(); }
+  else if (e.key === 'ArrowDown') { if (hi < hist.length - 1) e.target.value = hist[++hi]; else { hi = hist.length; e.target.value = ''; } e.preventDefault(); }
+};
+
+// ---------- control tab ----------
+$('c-motor').onclick = () => sim.setMotor(!sim.motor);
+$('c-mode').onclick = () => sim.setMode(sim.mode === 'TEACH' ? 'REPEAT' : 'TEACH');
+$('c-hold').onclick = () => sim.hold();
+$('c-reset').onclick = () => sim.reset();
+$('c-home').onclick = () => sim.goHome();
+$('c-zero').onclick = () => sim.zero();
+$('c-dry').onclick = $('g-dry').onclick = () => { sim.dryRun = !sim.dryRun; sim.log('DryRun ' + (sim.dryRun ? 'ON (bez ruchu robota)' : 'OFF'), 'sys'); sim.changed(); };
+$('c-estop').onclick = $('pd-estop').onclick = () => sim.setEstop(!sim.estop);
+$('kininfo').textContent = `podstawa ${KIN.D1} mm, ramię ${KIN.L2} mm, przedramię ${KIN.L3} mm, nadgarstek→kołnierz ${KIN.L6} mm (szacunkowo)`;
+$('s-warp').onchange = e => { sim.warp = +e.target.value; };
+$('s-grip').value = sim.gripSig; $('s-grip').onchange = e => { sim.gripSig = Math.max(1, Math.min(64, +e.target.value || 1)); save(); };
+function copyText(txt, name) {
+  const fallback = () => ask('Skopiuj ręcznie (Ctrl+C):', '', { text: txt, noCancel: true });
+  try { navigator.clipboard.writeText(txt).then(() => sim.log('Skopiowano do schowka.', 'sys'), fallback); } catch (e) { fallback(); }
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' })); a.download = name; a.click(); } catch (e) {}
+}
+$('s-export').onclick = () => { const d = { ...sim }; copyText(exportAS({ programs: Object.fromEntries(userProgs().map(n => [n, sim.programs[n]])), vars: sim.vars }), 'projekt.as'); };
+const fin = document.createElement('input'); fin.type = 'file'; fin.accept = '.as,.pg,.txt,.AS,.PG'; fin.style.display = 'none'; document.body.appendChild(fin);
+$('s-import').onclick = $('g-imp').onclick = () => fin.click();
+fin.onchange = async () => {
+  const f = fin.files[0]; if (!f) return; const txt = await f.text();
+  const base = f.name.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^[^a-z]/, 'p');
+  const r = importAS(txt, base);
+  for (const [n, s] of Object.entries(r.programs)) { sim.programs[n] = { src: s }; selProg = n; }
+  Object.assign(sim.vars, r.vars);
+  sim.log('Wczytano: ' + Object.keys(r.programs).length + ' programów, ' + Object.keys(r.vars).length + ' zmiennych/punktów z ' + f.name, 'sys');
+  fin.value = ''; sim.emit('vars'); loadEditor(); sim.changed();
+};
+$('s-cubes').onclick = () => resetCubes();
+$('s-example').onclick = async () => { if (await ask('Zastąpić obecny projekt przykładowym? Twoje programy i punkty zostaną usunięte.', '', { noInput: true })) { sim.abort(); loadExample(); resetCubes(); loadEditor(); sim.emit('vars'); sim.changed(); } };
+
+// ---------- status ----------
+const LAMPS = ['Connected', 'Zeroed', 'Error', 'Ready', 'Motors', 'EMERGENCY STOP', 'SAFETY FENCE', 'Cycle', 'Hold', 'Home', 'DryRun', 'EXT_IT'];
+$('lamps').innerHTML = LAMPS.map(l => `<span class="lamp" data-l="${l}">${l}</span>`).join('');
+function lamps() {
+  const r = sim.run;
+  const st = { Connected: 'g', Zeroed: sim.zeroed ? 'g' : 'r', Error: sim.error ? 'r' : '', Ready: sim.zeroed && sim.motor && !sim.error && !sim.estop ? 'g' : '', Motors: sim.motor ? 'y' : '', 'EMERGENCY STOP': sim.estop ? 'r' : '', 'SAFETY FENCE': '', Cycle: r && !r.held ? 'y' : '', Hold: r && r.held ? 'y' : '', Home: sim.isHome() ? 'y' : '', DryRun: sim.dryRun ? 'y' : '', EXT_IT: '' };
+  document.querySelectorAll('.lamp').forEach(e => e.className = 'lamp ' + (st[e.dataset.l] || ''));
+  const mc = $('modechip'); mc.textContent = sim.mode; mc.classList.toggle('rep', sim.mode === 'REPEAT');
+}
+
+// ---------- error bar ----------
+$('errreset').onclick = () => sim.reset();
+function errbar() { const e = sim.error; $('errbar').classList.toggle('show', !!e); if (e) $('errtxt').textContent = `(${e.code}) ${e.msg}${e.where ? '   ' + e.where : ''}`; }
+
+// ---------- JOG tab ----------
+const AX = { JOINT: ['JT1', 'JT2', 'JT3', 'JT4', 'JT5', 'JT6'], BASE: ['X', 'Y', 'Z', 'RX', 'RY', 'RZ'], TOOL: ['x', 'y', 'z', 'rx', 'ry', 'rz'] };
+function buildJogRows() {
+  const n = AX[sim.jogCfg.mode];
+  const pv = sim.jogCfg.mode === 'JOINT' ? n : ['X', 'Y', 'Z', 'O', 'A', 'T'];
+  $('j-rows').innerHTML = n.map((l, i) => `<div class="jr"><button data-a="${i}" data-d="-1" aria-label="${l} minus">▼−</button><div class="lab"><b>${l}</b><span id="jv${i}"></span>${i > 2 && pv !== n ? ' <span class="mut">(' + pv[i] + ')</span>' : ''}</div><button data-a="${i}" data-d="1" aria-label="${l} plus">▲+</button></div>`).join('');
+  buildPendantJog();
+}
+function bindHold(root, before) {
+  root.addEventListener('pointerdown', e => {
+    const b = e.target.closest('button[data-a]'); if (!b) return;
+    if (before && !before()) return;
+    try { b.setPointerCapture(e.pointerId); } catch (_) {} b.classList.add("held");
+    sim.jogStart(+b.dataset.a, +b.dataset.d);
+    const up = () => { b.classList.remove('held'); sim.jogStop(); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', up); b.removeEventListener('lostpointercapture', up); };
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+  });
+}
+bindHold($('j-rows'));
+$('j-mode').onclick = e => { const b = e.target.closest('button'); if (!b) return; sim.jogCfg.mode = b.dataset.m; buildJogRows(); refresh(); };
+$('j-speed').onclick = e => { const b = e.target.closest('button'); if (!b) return; sim.jogCfg.speed = +b.dataset.s; refresh(); };
+$('j-sd').onchange = e => sim.jogCfg.stepDist = Math.max(0.01, +e.target.value || 1);
+$('j-ss').onchange = e => sim.jogCfg.stepSpeed = Math.max(1, Math.min(100, +e.target.value || 10));
+let ptType = 'T';
+$('j-ptype').onclick = e => { const b = e.target.closest('button'); if (!b) return; ptType = b.dataset.p; refresh(); };
+function teachPoint(name, joint) {
+  name = (name || '').trim().toLowerCase();
+  if (!/^#?[a-z_][a-z0-9_.]*$/.test(name)) { sim.log('Podaj poprawną nazwę punktu (np. p1).', 'warn'); return; }
+  if (!sim.zeroed) { sim.fail(ERR.zero()); return; }
+  sim.here(name.replace(/^#/, joint || name.startsWith('#') ? '#' : ''), joint); save();
+}
+$('j-teach').onclick = () => teachPoint($('j-pname').value, ptType === 'J');
+$('j-exec').onclick = () => {
+  const c = $('j-cmd').value, p = $('j-target').value, d = +$('j-dist').value || 0;
+  if (!p) return sim.log('Brak punktów. Najpierw naucz punkt (Teach).', 'warn');
+  const line = c === 'LMOVE' || c === 'JMOVE' ? `${c} ${p}` : `${c} ${p}, ${d}`;
+  sim.runTemp(`SPEED ${sim.jogCfg.stepSpeed} ALWAYS\n${line}\n`);
+};
+
+// ---------- programs tab ----------
+const src = $('src'), hl = $('hl'), gut = $('gut'), curl = $('curl');
+const KM = new Set([...MOTION, 'SPEED', 'ACCEL', 'DECEL', 'ACCURACY', 'TOOL', 'BASE']);
+const KC = new Set(['IF', 'THEN', 'ELSE', 'END', 'FOR', 'TO', 'STEP', 'WHILE', 'DO', 'UNTIL', 'CASE', 'OF', 'VALUE', 'ANY', 'GOTO', 'CALL', 'RETURN', 'HALT', 'STOP', 'PAUSE']);
+const KO = new Set(['SIGNAL', 'PULSE', 'DLYSIG', 'SWAIT', 'TWAIT', 'OPENI', 'CLOSEI', 'OPEN', 'CLOSE', 'BITS', 'POINT', 'HERE', 'DECOMPOSE', 'PRINT', 'TYPE', 'TIMER', 'ALWAYS', 'MM', 'BY', 'AND', 'OR', 'NOT', 'MOD', 'XOR', 'NULL', 'TRUE', 'FALSE', 'ON', 'OFF']);
+const KF = new Set(['SHIFT', 'TRANS', '#PPOINT', 'DX', 'DY', 'DZ', 'DISTANCE', 'INRANGE', 'SIG', 'SIN', 'COS', 'TAN', 'ASIN', 'ACOS', 'ATAN', 'ATAN2', 'SQRT', 'ABS', 'INT', 'MAX', 'MIN', 'VAL', '$ENCODE', 'LEN', 'RX', 'RY', 'RZ', 'SIGN', 'RANDOM']);
+function highlight(text) {
+  return text.split('\n').map(line => {
+    let q = false, ci = -1; for (let i = 0; i < line.length; i++) { if (line[i] === '"') q = !q; if (line[i] === ';' && !q) { ci = i; break; } }
+    const code = ci >= 0 ? line.slice(0, ci) : line, com = ci >= 0 ? line.slice(ci) : '';
+    let out = code.replace(/("[^"]*"?)|(\b\d+\.?\d*\b)|([$#]?[A-Za-z_][\w.]*)|([^"\w$#]+)/g, (m, s, n, id, o) => {
+      if (s) return `<span class="k-s">${esc(s)}</span>`;
+      if (n) return `<span class="k-n">${n}</span>`;
+      if (id) { const u = id.toUpperCase(); const c = KM.has(u) ? 'k-m' : KC.has(u) ? 'k-c' : KO.has(u) ? 'k-o' : KF.has(u) ? 'k-f' : ''; return c ? `<span class="${c}">${esc(id)}</span>` : esc(id); }
+      return esc(m);
+    });
+    return out + (com ? `<span class="k-r">${esc(com)}</span>` : '');
+  }).join('\n') + '\n ';
+}
+let errLines = new Set();
+function renderEditor() {
+  hl.innerHTML = highlight(src.value);
+  const n = src.value.split('\n').length;
+  gut.innerHTML = Array.from({ length: n }, (_, i) => errLines.has(i + 1) ? `<span class="e">${i + 1}</span>` : String(i + 1)).join('\n') + '\n ';
+  syncScroll();
+}
+function syncScroll() { hl.scrollTop = src.scrollTop; hl.scrollLeft = src.scrollLeft; gut.scrollTop = src.scrollTop; curLine(); }
+src.addEventListener('scroll', syncScroll);
+src.addEventListener('input', () => { if (!selProg) return; sim.programs[selProg].src = src.value; errLines.clear(); renderEditor(); progList(); save(); });
+src.addEventListener('keydown', e => {
+  if (e.key === 'Tab') { e.preventDefault(); const s = src.selectionStart; src.setRangeText('  ', s, src.selectionEnd, 'end'); src.dispatchEvent(new Event('input')); }
+  if (e.key === 'Enter') { const s = src.selectionStart; const ls = src.value.lastIndexOf('\n', s - 1) + 1; const ind = /^\s*/.exec(src.value.slice(ls, s))[0]; if (ind) { e.preventDefault(); src.setRangeText('\n' + ind, s, src.selectionEnd, 'end'); src.dispatchEvent(new Event('input')); } }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('g-up').click(); }
+});
+function loadEditor() {
+  if (!sim.programs[selProg]) selProg = userProgs()[0] || null;
+  src.value = selProg ? sim.programs[selProg].src : ''; src.disabled = !selProg;
+  const p = selProg && sim.programs[selProg]; errLines = new Set((p && p.errors || []).map(e => e.line));
+  renderEditor(); progList(); buildList(p && p.errors, !!(p && p.code && !p.errors?.length && p.upSrc === p.src));
+}
+function progList() {
+  $('g-list').innerHTML = userProgs().sort().map(n => {
+    const p = sim.programs[n]; const st = !p.code ? '<i title="not uploaded – kliknij Upload">✗</i>' : p.upSrc !== p.src ? '<i class="mod" title="zmieniony, wymaga Upload">●</i>' : '<i class="ok" title="w pamięci kontrolera">✓</i>';
+    return `<div data-n="${esc(n)}" class="${n === selProg ? 'sel' : ''}">${n === sim.prime ? '★ ' : ''}${esc(n)}${st}</div>`;
+  }).join('') || '<div class="mut">Brak programów</div>';
+}
+$('g-list').onclick = e => { const d = e.target.closest('[data-n]'); if (!d) return; selProg = d.dataset.n; loadEditor(); };
+function buildList(errs, ok) {
+  const b = $('blist');
+  if (errs && errs.length) b.innerHTML = errs.map(e => `<div class="bad" data-l="${e.line}">${esc(selProg)}  line ${e.line}: (${e.err.code}) ${esc(e.err.message)}</div>`).join('');
+  else if (ok) b.innerHTML = `<div class="good">${esc(selProg)}: Build OK – program jest w pamięci kontrolera.</div>`;
+  else b.innerHTML = '<div class="mut">Build list: kliknij Upload, aby skompilować program.</div>';
+}
+$('blist').onclick = e => { const d = e.target.closest('[data-l]'); if (!d) return; const ln = +d.dataset.l; const lines = src.value.split('\n'); let pos = 0; for (let i = 0; i < ln - 1; i++) pos += lines[i].length + 1; src.focus(); src.setSelectionRange(pos, pos + (lines[ln - 1] || '').length); src.scrollTop = Math.max(0, (ln - 5) * 20); };
+const NAME_RE = /^[a-z][a-z0-9_]*$/;
+$('g-new').onclick = async () => { const n = await ask('Nazwa nowego programu:', 'prog' + (userProgs().length + 1)); if (!n) return; const k = n.toLowerCase(); if (!NAME_RE.test(k)) return sim.log('Nazwa: litery, cyfry, _ (zaczyna się od litery).', 'warn'); if (sim.programs[k]) return sim.log('Program ' + k + ' już istnieje.', 'warn'); sim.programs[k] = { src: '' }; selProg = k; loadEditor(); save(); src.focus(); };
+$('g-ren').onclick = async () => { if (!selProg) return; const n = await ask('Nowa nazwa programu:', selProg); if (!n) return; const k = n.toLowerCase(); if (!NAME_RE.test(k) || sim.programs[k]) return sim.log('Niepoprawna lub zajęta nazwa.', 'warn'); sim.programs[k] = sim.programs[selProg]; delete sim.programs[selProg]; if (sim.prime === selProg) sim.prime = k; selProg = k; loadEditor(); save(); };
+$('g-del').onclick = async () => { if (!selProg) return; if (sim.run) return sim.fail(ERR.running()); if (!(await ask('Usunąć program ' + selProg + '?', '', { noInput: true }))) return; delete sim.programs[selProg]; if (sim.prime === selProg) sim.prime = null; selProg = null; loadEditor(); save(); };
+$('g-copy').onclick = () => { if (selProg) copyText('.PROGRAM ' + selProg + '()\n' + src.value.replace(/\s+$/, '') + '\n.END\n', selProg + '.pg'); };
+function upload(n, quiet) {
+  const errs = sim.upload(n);
+  if (n === selProg) { errLines = new Set(errs.map(e => e.line)); renderEditor(); buildList(errs, !errs.length); }
+  if (errs.length) sim.log(`Upload ${n}: ${errs.length} błąd(ów). Zobacz Build list.`, 'err'); else if (!quiet) sim.log('Upload ' + n + ': OK', 'sys');
+  return errs.length;
+}
+$('g-up').onclick = () => { if (!selProg) return; if (sim.run && !sim.run.held) return sim.fail(ERR.running()); upload(selProg); progList(); save(); };
+$('g-upall').onclick = () => { if (sim.run && !sim.run.held) return sim.fail(ERR.running()); let bad = 0; userProgs().forEach(n => bad += upload(n, true)); sim.log('Upload all: ' + (bad ? bad + ' błąd(ów)' : 'OK'), bad ? 'err' : 'sys'); progList(); save(); };
+$('g-prime').onclick = () => { if (!selProg) return; sim.prime = selProg; sim.log('Start program: ' + selProg, 'sys'); progList(); save(); sim.changed(); };
+$('g-start').onclick = $('pd-cycle').onclick = () => { if (!sim.run && !sim.prime && selProg) sim.prime = selProg; sim.cycleStart(); };
+$('g-hold').onclick = () => sim.hold();
+$('g-step').onclick = $('pd-check').onclick = () => { if (!sim.run && !sim.prime && selProg) sim.prime = selProg; sim.stepNext(); };
+$('g-abort').onclick = () => sim.abort();
+$('g-rep').onclick = () => { sim.repCont = !sim.repCont; if (sim.run) sim.run.cycles = sim.repCont ? Infinity : 1; sim.changed(); };
+$('g-stpo').onclick = () => { sim.stepOnce = !sim.stepOnce; sim.changed(); };
+$('g-mon').oninput = e => { sim.monitor = +e.target.value; $('g-monv').textContent = sim.monitor + '%'; };
+let lastCur = '';
+function curLine() {
+  const r = sim.run; const show = r && r.lastProg === selProg && r.lastLine;
+  if (!show) { curl.style.display = 'none'; lastCur = ''; return; }
+  curl.style.display = 'block'; curl.style.top = (8 + (r.lastLine - 1) * 20 - src.scrollTop) + 'px';
+  const key = r.lastProg + ':' + r.lastLine;
+  if (key !== lastCur) { lastCur = key; const top = (r.lastLine - 1) * 20; if (top < src.scrollTop || top > src.scrollTop + src.clientHeight - 40) src.scrollTop = Math.max(0, top - 60); }
+}
+
+// ---------- points tab ----------
+let ptKind = 'T', ptSel = null;
+$('pt-kind').onclick = e => { const b = e.target.closest('button'); if (!b) return; ptKind = b.dataset.k; renderPoints(); refresh(); };
+function pointNames(kind) { return Object.keys(sim.vars).filter(k => kind === 'T' ? isPose(sim.vars[k]) : isJoint(sim.vars[k])).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); }
+function renderPoints() {
+  const names = pointNames(ptKind); const H = ptKind === 'T' ? ['X', 'Y', 'Z', 'O', 'A', 'T'] : ['JT1', 'JT2', 'JT3', 'JT4', 'JT5', 'JT6'];
+  $('pt-tbl').innerHTML = `<tr><th>Name</th>${H.map(h => `<th>${h}</th>`).join('')}</tr>` + (names.map(n => {
+    const v = sim.vars[n]; const vals = ptKind === 'T' ? M.toXYZOAT(v.m) : v.j;
+    return `<tr data-n="${esc(n)}" style="${n === ptSel ? 'background:var(--acc2)' : ''}"><td style="cursor:pointer">${esc(n)}</td>${vals.map((x, i) => `<td><input data-i="${i}" value="${f3(x)}" inputmode="decimal"></td>`).join('')}</tr>`;
+  }).join('') || `<tr><td colspan="7" class="mut">Brak punktów ${ptKind === 'T' ? 'transformacyjnych' : 'złączowych'}.</td></tr>`);
+  const all = Object.keys(sim.vars).filter(k => isPose(sim.vars[k]) || isJoint(sim.vars[k])).sort();
+  $('pt-list').innerHTML = all.map(n => `<option value="${esc(n)}">`).join('');
+  const jt = $('j-target'), cur = jt.value; jt.innerHTML = all.map(n => `<option>${esc(n)}</option>`).join(''); if (all.includes(cur)) jt.value = cur;
+}
+$('pt-tbl').addEventListener('input', e => { if (e.target.matches('input')) e.target.classList.add('dirty'); });
+$('pt-tbl').addEventListener('click', e => { const tr = e.target.closest('tr[data-n]'); if (tr && e.target.tagName === 'TD') { ptSel = tr.dataset.n; renderPoints(); } });
+$('pt-save').onclick = () => {
+  let n = 0, bad = 0;
+  document.querySelectorAll('#pt-tbl tr[data-n]').forEach(tr => {
+    const ins = [...tr.querySelectorAll('input')]; if (!ins.some(i => i.classList.contains('dirty'))) return;
+    const vals = ins.map(i => parseFloat(i.value)); if (vals.some(v => !isFinite(v))) { bad++; return; }
+    const k = tr.dataset.n; sim.vars[k] = ptKind === 'T' ? { T: true, m: M.fromXYZOAT(vals) } : { J: true, j: vals }; n++;
+  });
+  sim.log(`Points: zapisano ${n}` + (bad ? `, ${bad} z błędną liczbą` : ''), bad ? 'warn' : 'sys'); renderPoints(); sim.emit('vars'); save();
+};
+$('pt-del').onclick = async () => { if (!ptSel) return sim.log('Kliknij nazwę punktu, aby go zaznaczyć.', 'warn'); if (!(await ask('Usunąć punkt ' + ptSel + '?', '', { noInput: true }))) return; delete sim.vars[ptSel]; ptSel = null; sim.emit('vars'); save(); };
+$('pt-new').onclick = async () => { const n = await ask(ptKind === 'T' ? 'Nazwa punktu (aktualna pozycja TCP):' : 'Nazwa punktu złączowego (aktualne osie):', ptKind === 'T' ? 'p' + (pointNames('T').length + 1) : '#p' + (pointNames('J').length + 1)); if (!n) return; teachPoint(n, ptKind === 'J'); };
+
+// ---------- variables tab ----------
+function renderVars() {
+  const ks = Object.keys(sim.vars).filter(k => !isPose(sim.vars[k]) && !isJoint(sim.vars[k])).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  $('v-tbl').innerHTML = '<tr><th>Name</th><th>Value</th></tr>' + (ks.map(k => { const v = sim.vars[k]; return `<tr><td>${esc(k)}</td><td>${typeof v === 'number' ? esc(Number.isInteger(v) ? v : v.toFixed(4)) : '"' + esc(v) + '"'}</td></tr>`; }).join('') || '<tr><td colspan="2" class="mut">Brak zmiennych.</td></tr>');
+}
+let varsT = 0;
+sim.on('vars', () => { if (varsT) return; varsT = setTimeout(() => { varsT = 0; if (!document.querySelector('#pt-tbl input.dirty')) renderPoints(); renderVars(); point3d(); }, 150); save(); });
+
+// ---------- home / tool ----------
+function homeTool() {
+  $('h-home').innerHTML = sim.home.map((v, i) => `<label>JT${i + 1} <input data-i="${i}" type="number" step="0.1" value="${f3(v)}" style="width:84px"></label>`).join('');
+  const t = +$('t-sel').value || sim.toolNo; $('t-sel').value = String(sim.toolNo);
+  const d = sim.toolNo ? sim.tools[sim.toolNo] : [0, 0, 0, 0, 0, 0];
+  $('t-data').innerHTML = ['X', 'Y', 'Z', 'O', 'A', 'T'].map((l, i) => `<label>${l} <input data-i="${i}" type="number" step="0.1" value="${f3(d[i])}" style="width:84px" ${sim.toolNo ? '' : 'disabled'}></label>`).join('');
+}
+$('h-set').onclick = () => { if (!sim.zeroed) return sim.fail(ERR.zero()); sim.home = sim.j.map(v => +v.toFixed(3)); sim.log('Home set: ' + sim.home.map(f3).join(', '), 'sys'); homeTool(); save(); sim.changed(); };
+$('h-save').onclick = () => { const v = [...$('h-home').querySelectorAll('input')].map(i => parseFloat(i.value)); const bad = v.findIndex((x, i) => !isFinite(x) || !inLim(i, x)); if (bad >= 0) return sim.fail(ERR.range(bad + 1)); sim.home = v; sim.log('Home saved.', 'sys'); save(); sim.changed(); };
+$('h-go').onclick = $('pd-home').onclick = () => sim.goHome();
+$('t-sel').onchange = e => { sim.toolNo = +e.target.value; sim.toolM = null; homeTool(); save(); sim.changed(); };
+$('t-up').onclick = () => { if (!sim.toolNo) return; const v = [...$('t-data').querySelectorAll('input')].map(i => parseFloat(i.value) || 0); sim.tools[sim.toolNo] = v; sim.log('TOOL ' + sim.toolNo + ' uploaded: ' + v.map(f3).join(', '), 'sys'); save(); sim.changed(); };
+
+// ---------- IO ----------
+const ioBtns = (base, n) => Array.from({ length: n }, (_, i) => `<button data-s="${base + i}">${base + i}</button>`).join('');
+$('io-out').innerHTML = ioBtns(1, 16); $('io-in').innerHTML = ioBtns(1001, 16); $('io-int').innerHTML = ioBtns(2001, 16);
+['io-out', 'io-in', 'io-int'].forEach(id => $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; const s = +b.dataset.s; sim.setSig(s, !sim.sig(s)); });
+function renderIO() { document.querySelectorAll('#p-io button[data-s]').forEach(b => b.classList.toggle('on', sim.sig(+b.dataset.s))); }
+
+// ---------- pendant ----------
+let enable = false;
+function buildPendantJog() {
+  const n = AX[sim.jogCfg.mode]; let h = '';
+  for (let r = 0; r < 3; r++) for (const i of [r, r + 3]) h += `<button data-a="${i}" data-d="-1">${n[i]} −</button><button data-a="${i}" data-d="1">${n[i]} +</button>`;
+  $('pd-jog').innerHTML = h;
+}
+bindHold($('pd-jog'), () => { if (!enable) { sim.log('Teach pendant: włącz przycisk zezwolenia A ENABLE.', 'warn'); return false; } return true; });
+$('pd-en').onclick = () => { enable = !enable; refresh(); };
+$('pd-int').onclick = () => { const o = ['JOINT', 'BASE', 'TOOL']; sim.jogCfg.mode = o[(o.indexOf(sim.jogCfg.mode) + 1) % 3]; buildJogRows(); refresh(); };
+$('pd-reset').onclick = () => sim.reset();
+$('pd-spm').onclick = () => { sim.jogCfg.speed = Math.max(1, sim.jogCfg.speed - 1); refresh(); };
+$('pd-spp').onclick = () => { sim.jogCfg.speed = Math.min(5, sim.jogCfg.speed + 1); refresh(); };
+$('pd-motor').onclick = () => sim.setMotor(!sim.motor);
+$('pd-teach').onclick = () => sim.setMode('TEACH');
+$('pd-rep').onclick = () => sim.setMode('REPEAT');
+$('pd-hold').onclick = () => { if (sim.run && !sim.run.held) sim.hold(); else if (sim.run) sim.log('Program wstrzymany. Naciśnij CYCLE START.', 'sys'); };
+$('pd-rec').onclick = () => teachPoint($('pd-pname').value, false);
+$('v-pend').onclick = () => { $('pend').classList.toggle('hide'); refresh(); setTimeout(resize3d, 20); };
+function pendScreen() {
+  const r = sim.run, e = sim.error, c = sim.jogCfg;
+  const vals = c.mode === 'JOINT' ? sim.j : M.toXYZOAT(sim.tcp()); const n = c.mode === 'JOINT' ? AX.JOINT : ['X', 'Y', 'Z', 'O', 'A', 'T'];
+  let rows = ''; for (let i = 0; i < 3; i++) rows += `<tr><td>${n[i]}</td><td>${f3(vals[i])}</td><td>${n[i + 3]}</td><td>${f3(vals[i + 3])}</td></tr>`;
+  $('pscr').innerHTML = `<div class="l1"><span class="tag ${sim.mode === 'REPEAT' ? 'g' : ''}">${sim.mode}</span><span class="tag ${sim.motor ? 'y' : ''}">MOTOR ${sim.motor ? 'ON' : 'OFF'}</span><span class="tag ${enable ? 'y' : ''}">A ${enable ? 'ON' : 'OFF'}</span><span class="tag ${e ? 'r' : ''}">${e ? 'ERROR' : sim.zeroed ? 'OK' : 'ZEROING?'}</span></div>
+  <div class="l1"><span>Interp: <b>${c.mode}</b></span><span>Speed: <b>${c.speed}</b></span><span>Mon: <b>${sim.monitor}%</b></span></div>
+  <div>Prog: <b>${esc(r ? (r.lastProg || sim.prime) : sim.prime || '—')}</b> Step: <b>${r ? r.lastLine || 0 : '—'}</b> ${r ? (r.held ? '[HOLD]' : '[RUN]') : ''}</div>
+  <table>${rows}</table>${e ? `<div class="em">(${esc(e.code)}) ${esc(e.msg)}</div>` : ''}`;
+  $('pd-en').classList.toggle('on', enable); $('pd-teach').className = sim.mode === 'TEACH' ? 'blu' : ''; $('pd-rep').className = sim.mode === 'REPEAT' ? 'grn' : '';
+  $('pd-motor').classList.toggle('on', sim.motor); $('pd-estop').classList.toggle('on', sim.estop);
+}
+
+// ---------- refresh ----------
+let refQ = false;
+function refresh() { if (refQ) return; refQ = true; requestAnimationFrame(() => { refQ = false; doRefresh(); }); }
+function doRefresh() {
+  lamps(); errbar(); pendScreen(); progList();
+  $('c-motor').classList.toggle('on', sim.motor); $('c-motor').textContent = sim.motor ? 'MOTOR OFF' : 'MOTOR ON';
+  $('c-mode').textContent = sim.mode === 'TEACH' ? 'TEACH → REPEAT' : 'REPEAT → TEACH';
+  $('c-zero').classList.toggle('on', sim.zeroed); $('c-dry').classList.toggle('on', sim.dryRun); $('g-dry').classList.toggle('on', sim.dryRun);
+  $('g-rep').classList.toggle('on', sim.repCont); $('g-stpo').classList.toggle('on', sim.stepOnce);
+  $('g-start').classList.toggle('on', !!(sim.run && !sim.run.held)); $('g-hold').classList.toggle('on', !!(sim.run && sim.run.held));
+  document.querySelectorAll('#j-mode button').forEach(b => b.classList.toggle('sel', b.dataset.m === sim.jogCfg.mode));
+  document.querySelectorAll('#j-speed button').forEach(b => b.classList.toggle('sel', +b.dataset.s === sim.jogCfg.speed));
+  document.querySelectorAll('#j-ptype button').forEach(b => b.classList.toggle('sel', b.dataset.p === ptType));
+  document.querySelectorAll('#pt-kind button').forEach(b => b.classList.toggle('sel', b.dataset.k === ptKind));
+  $('j-tool').textContent = '· TOOL ' + (sim.toolM ? '(program)' : sim.toolNo || 'NULL');
+  if (curTab === 'io') renderIO();
+  if (curTab === 'hometool' && !document.activeElement.closest?.('#p-hometool')) homeTool();
+  curLine();
+}
+sim.on('change', () => { refresh(); });
+sim.on('error', () => { refresh(); });
+sim.on('change', save);
+function liveNumbers() {
+  const t = M.toXYZOAT(sim.tcp());
+  for (let i = 0; i < 6; i++) { $('pj' + i).textContent = f3(sim.j[i]); $('pt' + i).textContent = f3(t[i]); const jv = $('jv' + i); if (jv) jv.textContent = f3(sim.jogCfg.mode === 'JOINT' ? sim.j[i] : t[i]); }
+  $('vinfo').textContent = `TCP  X ${f3(t[0]).padStart(9)}  Y ${f3(t[1]).padStart(9)}  Z ${f3(t[2]).padStart(9)}\n     O ${f3(t[3]).padStart(9)}  A ${f3(t[4]).padStart(9)}  T ${f3(t[5]).padStart(9)}`;
+}
+
+// ---------- divider ----------
+$('divider').addEventListener('pointerdown', e => {
+  const d = e.currentTarget; d.setPointerCapture(e.pointerId);
+  const mv = ev => { const w = Math.min(80, Math.max(25, ev.clientX / innerWidth * 100)); $('split').style.setProperty('--lw', w + '%'); resize3d(); };
+  const up = () => { d.removeEventListener('pointermove', mv); d.removeEventListener('pointerup', up); };
+  d.addEventListener('pointermove', mv); d.addEventListener('pointerup', up);
+});
+
+// ================= 3D =================
+let R3 = null; const view = $('view');
+function resize3d() { if (!R3) return; const w = view.clientWidth, h = view.clientHeight; R3.renderer.setSize(w, h, false); R3.cam.aspect = w / Math.max(1, h); R3.cam.updateProjectionMatrix(); }
+const cubes = [];
+function resetCubes() {
+  cubes.length = 0;
+  for (let i = 0; i < 4; i++) cubes.push({ m: M.T(260 + i * 40, -150, 12.5), held: false });
+  if (R3) syncCubeMeshes();
+}
+resetCubes();
+let gripRel = null, heldCube = null;
+sim.on('grip', on => {
+  const T = sim.tcp(); const p = M.pos(T);
+  if (on) { if (heldCube) return; let best = null, bd = 22; for (const c of cubes) { const d = Math.hypot(c.m[3] - p[0], c.m[7] - p[1], c.m[11] - p[2]); if (d < bd) { bd = d; best = c; } } if (best) { heldCube = best; best.held = true; gripRel = M.mul(M.inv(T), best.m); } }
+  else if (heldCube) {
+    const c = heldCube; heldCube = null; c.held = false;
+    const yaw = Math.atan2(c.m[4], c.m[0]) * R2D; let z = 0;
+    for (const o of cubes) if (o !== c && Math.abs(o.m[3] - c.m[3]) < 24 && Math.abs(o.m[7] - c.m[7]) < 24 && o.m[11] < c.m[11]) z = Math.max(z, o.m[11] + 12.5);
+    c.m = M.mul(M.T(c.m[3], c.m[7], z + 12.5), M.Rz(yaw));
+  }
+});
+function init3d() {
+  if (!window.THREE) { $('vload').textContent = 'Nie udało się wczytać three.js (widok 3D). Reszta programu działa.'; return; }
+  $('vload').remove();
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  view.prepend(renderer.domElement);
+  const scene = new THREE.Scene(); const cam = new THREE.PerspectiveCamera(40, 1, 5, 20000);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.75));
+  const dl = new THREE.DirectionalLight(0xffffff, 0.7); dl.position.set(600, 1400, 900); dl.castShadow = true; dl.shadow.mapSize.set(2048, 2048);
+  Object.assign(dl.shadow.camera, { left: -800, right: 800, top: 800, bottom: -800, near: 100, far: 4000 }); scene.add(dl);
+  const root = new THREE.Group(); root.rotation.x = -Math.PI / 2; scene.add(root);
+  const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.08 });
+  const WHITE = mat(0xf4f4f1), DARK = mat(0x2e3238), ORANGE = mat(0xf07a12), STEEL = mat(0x9aa3ad);
+  const sh = m => { m.castShadow = true; m.receiveShadow = true; return m; };
+  const cylZ = (r, h, m, r2) => { const g = new THREE.CylinderGeometry(r2 ?? r, r, h, 40); g.rotateX(Math.PI / 2); g.translate(0, 0, h / 2); return sh(new THREE.Mesh(g, m)); };
+  const cylY = (r, h, m) => { const g = new THREE.CylinderGeometry(r, r, h, 40); return sh(new THREE.Mesh(g, m)); };
+  const boxZ = (w, d, h, m, z0 = 0) => { const g = new THREE.BoxGeometry(w, d, h); g.translate(0, 0, z0 + h / 2); return sh(new THREE.Mesh(g, m)); };
+  // table
+  const table = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1100), new THREE.MeshStandardMaterial({ color: 0xc9ced4, roughness: 0.9 })); table.receiveShadow = true; table.position.set(150, 0, -0.5); root.add(table);
+  const grid = new THREE.GridHelper(1400, 28, 0x8d96a0, 0xaab2bb); grid.rotation.x = Math.PI / 2; grid.position.set(150, 0, 0); root.add(grid);
+  const pallet = boxZ(120, 120, 1, mat(0xb7d4f0)); pallet.position.set(270, 150, -0.4); root.add(pallet);
+  const axes = new THREE.AxesHelper(160); axes.position.z = 1; root.add(axes);
+  // robot
+  const base = new THREE.Group(); root.add(base);
+  base.add(cylZ(95, 18, DARK)); const bh = cylZ(72, 110, WHITE, 64); bh.position.z = 18; base.add(bh);
+  const g1 = new THREE.Group(); g1.position.z = 0; base.add(g1);
+  const ring1 = cylZ(66, 10, ORANGE); ring1.position.z = 128; g1.add(ring1);
+  const tur = cylZ(60, KIN.D1 - 138, WHITE, 52); tur.position.z = 138; g1.add(tur);
+  const shc = cylY(58, 130, WHITE); shc.position.z = KIN.D1; g1.add(shc);
+  const shr = cylY(40, 136, DARK); shr.position.z = KIN.D1; g1.add(shr);
+  const g2 = new THREE.Group(); g2.position.z = KIN.D1; g1.add(g2);
+  const ua = boxZ(64, 70, KIN.L2, WHITE); g2.add(ua);
+  const uaS = boxZ(66, 40, KIN.L2 - 70, ORANGE, 35); uaS.scale.set(1, 1, 1); uaS.position.x = 0.5; g2.add(uaS);
+  const g3 = new THREE.Group(); g3.position.z = KIN.L2; g2.add(g3);
+  const elc = cylY(46, 110, WHITE); g3.add(elc); const elr = cylY(32, 116, DARK); g3.add(elr);
+  const fa1 = cylZ(38, KIN.L3 * 0.42, WHITE, 34); g3.add(fa1);
+  const g4 = new THREE.Group(); g4.position.z = KIN.L3 * 0.42; g3.add(g4);
+  const r4 = cylZ(34, 8, ORANGE); g4.add(r4);
+  const fa2 = cylZ(32, KIN.L3 * 0.58 - 8, WHITE, 28); fa2.position.z = 8; g4.add(fa2);
+  const g5 = new THREE.Group(); g5.position.z = KIN.L3 * 0.58; g4.add(g5);
+  g5.add(cylY(30, 76, DARK));
+  const g6 = new THREE.Group(); g6.position.z = KIN.L6 * 0.45; g5.add(g6);
+  const wr = cylZ(26, KIN.L6 * 0.45, WHITE); wr.position.z = -KIN.L6 * 0.45; g6.add(wr);
+  const fl = cylZ(30, KIN.L6 * 0.55, DARK); g6.add(fl);
+  const grip = new THREE.Group(); grip.position.z = KIN.L6 * 0.55; g6.add(grip);
+  grip.add(boxZ(70, 34, 22, STEEL));
+  const fA = boxZ(8, 22, 45, DARK, 20), fB = boxZ(8, 22, 45, DARK, 20); grip.add(fA, fB);
+  const tcpDot = new THREE.Mesh(new THREE.SphereGeometry(4, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff2d55 })); root.add(tcpDot);
+  // cubes
+  const cubeGeo = new THREE.BoxGeometry(25, 25, 25); const cubeMat = mat(0x2f80ed);
+  const cubeMeshes = [];
+  window.syncCubeMeshes = () => { cubeMeshes.forEach(m => root.remove(m)); cubeMeshes.length = 0; cubes.forEach(() => { const m = sh(new THREE.Mesh(cubeGeo, cubeMat)); m.matrixAutoUpdate = false; root.add(m); cubeMeshes.push(m); }); heldCube = null; };
+  syncCubeMeshes();
+  // trail
+  const TN = 5000; const tbuf = new Float32Array(TN * 3); const tgeo = new THREE.BufferGeometry(); tgeo.setAttribute('position', new THREE.BufferAttribute(tbuf, 3)); tgeo.setDrawRange(0, 0);
+  const trail = new THREE.Line(tgeo, new THREE.LineBasicMaterial({ color: 0xe8590c })); trail.frustumCulled = false; root.add(trail);
+  let tn = 0, lastP = null;
+  // point markers
+  const ptGroup = new THREE.Group(); root.add(ptGroup);
+  const lblCache = {};
+  function label(txt) {
+    if (lblCache[txt]) return lblCache[txt];
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
+    x.font = '600 30px IBM Plex Mono, monospace'; const w = x.measureText(txt).width + 16;
+    x.fillStyle = 'rgba(20,24,28,.78)'; x.fillRect(0, 10, w, 44); x.fillStyle = '#fff'; x.fillText(txt, 8, 43);
+    const tex = new THREE.CanvasTexture(c); return lblCache[txt] = new THREE.SpriteMaterial({ map: tex, depthTest: false, sizeAttenuation: false });
+  }
+  window.point3d = () => {
+    while (ptGroup.children.length) ptGroup.remove(ptGroup.children[0]);
+    for (const [n, v] of Object.entries(sim.vars)) {
+      if (!isPose(v) && !isJoint(v)) continue; let m; try { m = isPose(v) ? v.m : sim.tcp(v.j); } catch (e) { continue; }
+      const g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.fromArray(m).transpose();
+      g.add(new THREE.Mesh(new THREE.SphereGeometry(5, 12, 8), new THREE.MeshBasicMaterial({ color: isPose(v) ? 0x16a34a : 0x7c3aed })));
+      const ln = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 30)]); g.add(new THREE.Line(ln, new THREE.LineBasicMaterial({ color: 0x16a34a })));
+      const sp = new THREE.Sprite(label(n)); sp.scale.set(0.11, 0.0275, 1); sp.position.set(0, 0, -14); sp.center.set(0, 0.5); g.add(sp);
+      ptGroup.add(g);
+    }
+  };
+  point3d();
+  // camera orbit
+  const tgt = new THREE.Vector3(170, 190, 0); let az = 0.8, el = 0.38, dist = 1250;
+  const setCam = () => { cam.position.set(tgt.x + dist * Math.cos(el) * Math.sin(az), tgt.y + dist * Math.sin(el), tgt.z + dist * Math.cos(el) * Math.cos(az)); cam.lookAt(tgt); };
+  $('v-reset').onclick = () => { tgt.set(170, 190, 0); az = 0.8; el = 0.38; dist = 1250; setCam(); };
+  $('v-top').onclick = () => { tgt.set(220, 0, 0); az = 0; el = 1.55; dist = 1500; setCam(); };
+  let showTrail = true;
+  $('v-trail').onclick = e => { showTrail = !showTrail; trail.visible = showTrail; e.target.classList.toggle('on', showTrail); };
+  $('v-pts').onclick = e => { ptGroup.visible = !ptGroup.visible; e.target.classList.toggle('on', ptGroup.visible); };
+  $('v-clear').onclick = () => { tn = 0; tgeo.setDrawRange(0, 0); };
+  const cv = renderer.domElement; const ptrs = new Map(); let pinch = 0;
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, s: e.shiftKey }); });
+  cv.addEventListener('pointerup', e => { ptrs.delete(e.pointerId); pinch = 0; });
+  cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); pinch = 0; });
+  cv.addEventListener('pointermove', e => {
+    const p = ptrs.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) dist = Math.max(300, Math.min(6000, dist * pinch / d)); pinch = d; setCam(); return; }
+    if (p.b === 2 || p.b === 1 || p.s) { const k = dist / 900; const right = new THREE.Vector3().subVectors(cam.position, tgt).cross(cam.up).normalize(); tgt.addScaledVector(right, dx * k); tgt.y += dy * k; }
+    else { az -= dx * 0.006; el = Math.max(-0.2, Math.min(1.55, el + dy * 0.006)); }
+    setCam();
+  });
+  cv.addEventListener('wheel', e => { e.preventDefault(); dist = Math.max(300, Math.min(6000, dist * Math.exp(e.deltaY * 0.001))); setCam(); }, { passive: false });
+  setCam();
+  R3 = { renderer, cam }; resize3d(); new ResizeObserver(resize3d).observe(view);
+  const toM4 = (m) => new THREE.Matrix4().fromArray(m).transpose();
+  R3.draw = () => {
+    const j = sim.j; const r = D2R;
+    g1.rotation.z = j[0] * r; g2.rotation.y = j[1] * r; g3.rotation.y = j[2] * r; g4.rotation.z = j[3] * r; g5.rotation.y = j[4] * r; g6.rotation.z = j[5] * r;
+    const T = sim.tcp(); const p = M.pos(T);
+    tcpDot.position.set(p[0], p[1], p[2]);
+    const closed = sim.sig(sim.gripSig); const gap = closed ? (heldCube ? 25 : 8) : 44;
+    fA.position.x = -(gap / 2 + 4); fB.position.x = gap / 2 + 4;
+    if (heldCube) heldCube.m = M.mul(T, gripRel);
+    cubes.forEach((c, i) => { if (cubeMeshes[i]) { cubeMeshes[i].matrix.copy(toM4(c.m)); } });
+    if (showTrail && (!lastP || Math.hypot(p[0] - lastP[0], p[1] - lastP[1], p[2] - lastP[2]) > 1.5)) {
+      if (tn >= TN) { tbuf.copyWithin(0, 3); tn = TN - 1; } tbuf.set(p, tn * 3); tn++; tgeo.setDrawRange(0, tn); tgeo.attributes.position.needsUpdate = true; lastP = p;
+    }
+    renderer.render(scene, cam);
+  };
+}
+
+// ---------- main loop ----------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  sim.tick(dt);
+  liveNumbers(); if (R3) R3.draw();
+  if (sim.run || sim.motion || sim.jog) { pendScreen(); curLine(); lamps(); }
+  requestAnimationFrame(loop);
+}
+
+// ---------- start ----------
+buildJogRows(); renderPoints(); renderVars(); homeTool(); loadEditor(); showTab(curTab);
+$('j-sd').value = sim.jogCfg.stepDist; $('j-ss').value = sim.jogCfg.stepSpeed;
+sim.log('AS Trener – symulator. Zacznij od: Zeroing → MOTOR ON. Wpisz HELP w terminalu.', 'sys');
+try { init3d(); } catch (e) { console.error(e); $('vload') && ($('vload').textContent = 'Widok 3D niedostępny: ' + e.message); }
+requestAnimationFrame(loop);
+}
+
+</script>
+</body>
+</html>

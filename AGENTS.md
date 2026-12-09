@@ -1,0 +1,55 @@
+# AS Trener – instrukcja dla agenta (Codex / Claude Code)
+
+Symulator robota edukacyjnego **Kawasaki astorino** do nauki na egzamin zawodowy (technik robotyk).
+Lewa połowa okna naśladuje oprogramowanie astorino (zakładki Control, JOG, Programs, Points,
+Home/Tool, IO, Variables + Terminal + pasek statusu). Prawa połowa to robot 3D (three.js r128 z CDN)
+i klikalny teach pendant. Użytkownik pisze programy w języku **Kawasaki AS**.
+
+Właściciel projektu pisze po polsku – odpowiadaj po polsku. Etykiety w UI zostają po angielsku
+(tak jak w prawdziwym oprogramowaniu), opisy pomocnicze po polsku.
+
+## Struktura
+
+```
+src/core.js   matematyka (macierze 4x4 row-major, kwaterniony), kinematyka FK/IK, błędy ERR,
+              tokenizer + parser wyrażeń (Pratt) + parser instrukcji AS, kompilator do płaskiego kodu
+              (bloki IF/FOR/WHILE/DO/CASE -> skoki jz/jmp), import/eksport formatu .as
+src/sim.js    klasa Sim = wirtualny kontroler: stan (TEACH/REPEAT, MOTOR, ZEROING, E-STOP, błąd),
+              ewaluator wyrażeń, planowanie ruchu (JMOVE, LMOVE, C1/C2MOVE, APPRO/DEPART, DRAW, JUMP…),
+              jog, VM wykonująca programy krok po kroku (tick(dt)), komendy terminala, zapis/odczyt
+src/ui.js     cały interfejs (DOM) + scena three.js + chwytak i kostki; owinięty w blok { }
+src/page.html HTML + CSS; placeholdery /*CORE*/ /*SIM*/ /*UI*/ podmienia build.py
+build.py      skleja wszystko w dist/index.html (jeden plik, otwierany w przeglądarce)
+tests/test_core.js        testy bez przeglądarki (node)
+tests/browser_smoke.py    opcjonalny test w Playwright
+```
+
+## Polecenia
+
+- Budowanie: `python3 build.py` → `dist/index.html` (otwórz w przeglądarce).
+- Testy: `node tests/test_core.js` (muszą przechodzić po każdej zmianie w core.js/sim.js).
+- Po zmianie czegokolwiek w `src/` zawsze przebuduj `dist/index.html`.
+
+## Kluczowe założenia
+
+- Układ robota: Z w górę, X do przodu. Kinematyka w `KIN` (core.js): D1=200, L2=250, L3=250, L6=78 mm –
+  **wartości szacunkowe** (zasięg 578 mm zgodny z kartą). Przy zerach wszystkich osi robot stoi pionowo.
+  R = Rz(JT1)·Ry(JT2+JT3)·Rz(JT4)·Ry(JT5)·Rz(JT6). Nadgarstek sferyczny, IK analityczne.
+- Zakresy osi `LIM` i prędkości `VMAX` są z oficjalnej karty astorino B002.
+- Orientacja w formacie Kawasaki OAT = Rz(O)·Ry(A)·Rz(T). Narzędzie w dół: A=180.
+- TOOL 1 = chwytak, TCP 55 mm od kołnierza. Chwytak zamyka się na wyjściu `sim.gripSig` (domyślnie 1).
+- TEACH: jog dozwolony, program ograniczony do 60 mm/s i 12°/s. REPEAT: pełna prędkość, `DO` w terminalu.
+- Błędy mają format `(KOD) treść`. **Kody i treści są w stylu Kawasaki, ale NIE są oryginalne z astorino** –
+  podmieniaj je w `ERR` (core.js), gdy użytkownik dostarczy prawdziwe komunikaty.
+- Zmienne: jedna przestrzeń nazw `sim.vars` (małe litery). Punkty transformacyjne `{T:true,m}`,
+  złączowe `#nazwa` → `{J:true,j}`, teksty `$nazwa`. TRUE = -1 (jak w AS).
+- Programy muszą być „wysłane” (Upload) zanim się je uruchomi – tak jak na prawdziwym robocie.
+- Stan projektu zapisuje się w localStorage przeglądarki (klucz `astrener.v1`).
+
+## Lista życzeń / dalsze kroki
+
+1. Podmienić kody i treści błędów na prawdziwe z astorino (użytkownik zrobi zdjęcia).
+2. Upodobnić wygląd do prawdziwego oprogramowania astorino na podstawie zrzutów ekranu.
+3. Wpisać prawdziwe wymiary ramion (z plików CAD astorino), ewentualnie model 3D z STL.
+4. Przetestować zadania egzaminacyjne użytkownika i dopisać brakujące instrukcje AS.
+5. ACCURACY / płynne łączenie ruchów, kolizje z otoczeniem, przenośnik (CV…), oś JT7.

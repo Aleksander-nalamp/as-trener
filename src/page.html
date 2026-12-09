@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AS Trener – symulator astorino</title>
+<meta name="claude:search" content="A desktop-style simulator for programming a 6-axis educational robot in the Kawasaki AS language. The left half mirrors the robot's programming software with Control, JOG, Programs, Points, Home/Tool, IO and Terminal tabs; the right half shows a 3D robot arm and a clickable teach pendant. Users write LMOVE, JMOVE, C1MOVE/C2MOVE programs, upload them, run them and see AS-style error messages. Similar to an offline robot programming IDE or teach-pendant trainer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: plain industrial engineering software, calm, dense, legible
+   IDEA: the controller's PC software on the left, the robot cell and its teach pendant on the right
+   PICTURE: the live 3D robot arm with its pendant, always on screen
+   COLOUR and TYPE: light grey panels, signal colours only for status (green ready, yellow active, red error); IBM Plex Sans + Mono
+   LAYOUT: two halves split by a draggable divider; stacks on narrow screens */
+:root{color-scheme:light dark;
+--bg:light-dark(#e4e7eb,#121519);--pn:light-dark(#f5f6f8,#1b1f24);--pn2:light-dark(#ffffff,#22272d);--ln:light-dark(#c9cfd6,#343b44);
+--ink:light-dark(#1b2128,#e4e8ec);--mut:light-dark(#5a6571,#97a2ad);--acc:light-dark(#0d5bd7,#5b9bff);--acc2:light-dark(#e3eeff,#1d2c44);
+--ok:#1f9d55;--warn:#f2b705;--err:#d9302c;--run:#e86a10;--mono:"IBM Plex Mono",Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--ln);background:var(--pn2);border-radius:5px;padding:6px 10px;min-height:32px}
+button:hover{border-color:var(--acc)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.on{background:var(--warn);border-color:#c79600;color:#1b1b1b}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+input,select{border:1px solid var(--ln);background:var(--pn2);border-radius:4px;padding:4px 6px;min-height:30px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+.top{display:flex;align-items:center;gap:10px;padding:6px 10px;background:var(--pn);border-bottom:1px solid var(--ln);flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:.2px;margin-right:6px;white-space:nowrap}.brand small{font-weight:400;color:var(--mut)}
+.lamps{display:flex;gap:4px;flex-wrap:wrap;flex:1 1 320px}
+.lamp{font-size:11.5px;padding:3px 7px;border-radius:3px;border:1px solid var(--ln);color:var(--mut);background:var(--pn2);white-space:nowrap}
+.lamp.y{background:var(--warn);color:#1b1b1b;border-color:#c79600}.lamp.g{background:var(--ok);color:#fff;border-color:var(--ok)}.lamp.r{background:var(--err);color:#fff;border-color:var(--err)}
+.modechip{font-weight:700;padding:4px 10px;border-radius:4px;color:#fff;background:#2f6fd6}.modechip.rep{background:var(--ok)}
+.split{display:grid;grid-template-columns:var(--lw,50%) 6px 1fr;min-height:0}
+.divider{cursor:col-resize;background:var(--ln)}
+.left,.right{display:flex;flex-direction:column;min-height:0}
+@media(max-width:900px){body{overflow:auto}#app{height:auto}.split{grid-template-columns:1fr}.divider{display:none}.left{height:auto}.right{order:-1}.view{height:52vh!important;flex:none!important}}
+</style>
+<div id="app">
+<header class="top">
+  <div class="brand">AS Trener <small>· symulator astorino (nieoficjalny)</small></div>
+  <div class="lamps" id="lamps"></div>
+  <span class="modechip" id="modechip">TEACH</span>
+</header>
+<main class="split" id="split">
+<section class="left" id="left">
+<style>
+.tabs{display:flex;gap:2px;padding:6px 6px 0;background:var(--pn);border-bottom:1px solid var(--ln);overflow-x:auto}
+.tabs button{border-radius:5px 5px 0 0;border-bottom:none;background:transparent;min-height:34px;padding:6px 12px;white-space:nowrap}
+.tabs button[aria-selected=true]{background:var(--pn2);border-color:var(--ln);font-weight:600;position:relative;top:1px}
+.tabbody{flex:1;overflow:auto;background:var(--pn2);min-height:200px}
+.panel{display:none;padding:12px}.panel.act{display:block}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.grp{border:1px solid var(--ln);border-radius:6px;padding:10px;margin-bottom:10px}
+.grp>h3{margin:-2px 0 8px;font-size:12px;color:var(--mut);font-weight:600;text-transform:none}
+.mut{color:var(--mut);font-size:12.5px}
+.errbar{display:none;align-items:center;gap:10px;padding:8px 12px;background:#fde8e7;color:#7d1411;border-top:2px solid var(--err);font-family:var(--mono);font-size:13px}
+:root[data-theme=dark] .errbar{background:#3a1715;color:#ffd5d2}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .errbar{background:#3a1715;color:#ffd5d2}}
+.errbar.show{display:flex}.errbar span{flex:1}
+</style>
+<nav class="tabs" role="tablist" id="tabs">
+  <button role="tab" data-t="control">Control</button><button role="tab" data-t="jog">JOG</button><button role="tab" data-t="programs">Programs</button><button role="tab" data-t="points">Points</button><button role="tab" data-t="hometool">Home/Tool</button><button role="tab" data-t="io">IO</button><button role="tab" data-t="vars">Variables</button><button role="tab" data-t="help">Pomoc</button>
+</nav>
+<div class="tabbody">
+
+<style>
+.ctl{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.ctl button{min-height:44px;font-weight:600}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}
+</style>
+<div class="panel" id="p-control">
+  <div class="grp"><h3>Motors / Control</h3>
+    <div class="ctl">
+      <button id="c-motor">MOTOR ON</button><button id="c-mode">REPEAT / TEACH</button><button id="c-hold">HOLD</button><button id="c-reset">Reset</button>
+      <button id="c-home">Home</button><button id="c-zero">Zeroing</button><button id="c-dry">DryRun</button><button id="c-estop" style="color:#fff;background:var(--err);border-color:var(--err)">E-STOP</button>
+    </div>
+    <p class="mut">Po starcie robot wymaga: <b>Zeroing</b> → <b>MOTOR ON</b>. Jog działa tylko w TEACH, pełna prędkość programu tylko w REPEAT (w TEACH program jedzie z prędkością ograniczoną do 60 mm/s i 12°/s).</p>
+  </div>
+  <div class="grp"><h3>Robot Type / Connection</h3>
+    <div class="kv"><span class="mut">Robot</span><span>astorino (model symulowany)</span><span class="mut">Connection</span><span>SIMULATOR (bez kabla)</span><span class="mut">Kinematyka</span><span id="kininfo"></span></div>
+  </div>
+  <div class="grp"><h3>Symulator</h3>
+    <div class="row"><label>Przyspieszenie czasu <select id="s-warp"><option value="1">×1 (realnie)</option><option value="2">×2</option><option value="5">×5</option><option value="10">×10</option></select></label>
+    <label>Chwytak zamyka się na wyjściu <input id="s-grip" type="number" min="1" max="64" style="width:70px"></label></div>
+    <div class="row"><button id="s-export">Kopiuj cały projekt (.as)</button><button id="s-import">Wczytaj plik .as / .pg</button><button id="s-cubes">Ustaw kostki od nowa</button><button id="s-example">Przywróć przykładowy projekt</button></div>
+    <p class="mut" id="s-msg"></p>
+  </div>
+</div>
+
+<style>
+.jogtop{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+.seg{display:inline-flex;border:1px solid var(--ln);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--ln);min-width:52px}.seg button:last-child{border-right:0}
+.seg button.sel{background:var(--acc);color:#fff}
+.jogrows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px}
+.jr{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;gap:6px}
+.jr button{min-height:44px;font-weight:700;font-size:16px;touch-action:none;user-select:none}
+.jr .lab{text-align:center;font-family:var(--mono);font-size:13px}.jr .lab b{display:block;font:600 12px "IBM Plex Sans",system-ui,sans-serif;color:var(--mut)}
+.pos{font-family:var(--mono);font-size:13px;border-collapse:collapse;width:100%}
+.pos td,.pos th{padding:3px 6px;text-align:right;border-bottom:1px solid var(--ln)}.pos th{color:var(--mut);font-weight:500}
+@media(max-width:520px){.jogrows{grid-template-columns:1fr}}
+</style>
+<div class="panel" id="p-jog">
+  <div class="jogtop">
+    <div><div class="mut">Jogging</div><div class="seg" id="j-mode"><button data-m="BASE">BASE</button><button data-m="TOOL">TOOL</button><button data-m="JOINT">JOINT</button></div></div>
+    <div><div class="mut">Speed</div><div class="seg" id="j-speed"><button data-s="1">1</button><button data-s="2">2</button><button data-s="3">3</button><button data-s="4">4</button><button data-s="5">5</button></div></div>
+  </div>
+  <div class="jogrows" id="j-rows"></div>
+  <div class="grp" style="margin-top:12px"><h3>Current Position <span class="mut" id="j-tool"></span></h3>
+    <table class="pos"><tr><th></th><th>JT1</th><th>JT2</th><th>JT3</th><th>JT4</th><th>JT5</th><th>JT6</th></tr><tr><th>deg</th><td id="pj0"></td><td id="pj1"></td><td id="pj2"></td><td id="pj3"></td><td id="pj4"></td><td id="pj5"></td></tr>
+    <tr><th></th><th>X</th><th>Y</th><th>Z</th><th>O</th><th>A</th><th>T</th></tr><tr><th>mm/°</th><td id="pt0"></td><td id="pt1"></td><td id="pt2"></td><td id="pt3"></td><td id="pt4"></td><td id="pt5"></td></tr></table>
+  </div>
+  <div class="grp"><h3>STEP-TEACH (Speed 1 = krok)</h3>
+    <div class="row"><label>STEP DISTANCE <input id="j-sd" type="number" step="0.1" value="1" style="width:80px"> mm/°</label><label>STEP SPEED <input id="j-ss" type="number" value="10" style="width:70px"> %</label></div></div>
+  <div class="grp"><h3>Teach Point</h3>
+    <div class="row"><input id="j-pname" list="pt-list" placeholder="np. p1" style="width:140px"><datalist id="pt-list"></datalist>
+      <div class="seg" id="j-ptype"><button data-p="T" class="sel">TRANS</button><button data-p="J">JOINT</button></div><button class="pri" id="j-teach">Teach</button></div></div>
+  <div class="grp"><h3>Execute Motion Command</h3>
+    <div class="row"><select id="j-cmd"><option>LMOVE</option><option>JMOVE</option><option>LAPPRO</option><option>JAPPRO</option><option>JUMP</option></select>
+      <select id="j-target"></select><input id="j-dist" type="number" value="50" style="width:80px" title="odległość dla APPRO/JUMP [mm]"><button id="j-exec">Execute</button></div>
+    <p class="mut">Ruch wykonywany ze STEP SPEED. Robot musi mieć MOTOR ON.</p></div>
+</div>
+
+<style>
+.prog{display:grid;grid-template-columns:170px 1fr;gap:10px;min-height:0}
+.plist{border:1px solid var(--ln);border-radius:6px;overflow:auto;max-height:520px}
+.plist div{padding:7px 9px;border-bottom:1px solid var(--ln);cursor:pointer;display:flex;gap:6px;align-items:center;font-family:var(--mono);font-size:13px}
+.plist div.sel{background:var(--acc2)}.plist i{font-style:normal;font-size:12px;color:var(--err);margin-left:auto}
+.plist i.mod{color:var(--run)}.plist i.ok{color:var(--ok)}
+.tb{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}.tb button{min-height:34px;padding:4px 9px}
+.tb .sep{width:1px;background:var(--ln);margin:0 4px}
+.ed{position:relative;display:grid;grid-template-columns:44px 1fr;border:1px solid var(--ln);border-radius:6px;height:clamp(260px,42vh,560px);overflow:hidden;background:var(--pn2)}
+.gut{font:13px/20px var(--mono);color:var(--mut);text-align:right;padding:8px 6px 8px 0;background:var(--pn);overflow:hidden;user-select:none;white-space:pre}
+.gut .e{color:#fff;background:var(--err)}
+.code{position:relative;overflow:hidden}
+.code pre,.code textarea{position:absolute;inset:0;margin:0;padding:8px 10px;font:13px/20px var(--mono);white-space:pre;tab-size:2;overflow:auto;border:0;border-radius:0}
+.code pre{pointer-events:none;color:var(--ink)}
+.code textarea{background:transparent;color:transparent;caret-color:var(--ink);resize:none;outline:none}
+.code textarea::selection{background:rgba(13,91,215,.25);color:transparent}
+.curl{position:absolute;left:0;right:0;height:20px;background:rgba(232,106,16,.16);border-left:3px solid var(--run);pointer-events:none;display:none}
+.k-m{color:#c2410c;font-weight:600}.k-c{color:#0d5bd7;font-weight:600}.k-o{color:#7c3aed}.k-n{color:#0f7b6c}.k-s{color:#a1460a}.k-r{color:#8a94a0;font-style:italic}.k-f{color:#9d174d}
+:root[data-theme=dark] .k-m{color:#ff9a5a}:root[data-theme=dark] .k-c{color:#7fb0ff}:root[data-theme=dark] .k-o{color:#c4a6ff}:root[data-theme=dark] .k-n{color:#5fd4c1}:root[data-theme=dark] .k-s{color:#f0b37a}:root[data-theme=dark] .k-f{color:#f58bb8}
+.blist{margin-top:8px;border:1px solid var(--ln);border-radius:6px;max-height:140px;overflow:auto;font:12.5px/1.5 var(--mono)}
+.blist div{padding:3px 8px;border-bottom:1px solid var(--ln);cursor:pointer}.blist .bad{color:var(--err)}.blist .good{color:var(--ok)}
+.mon{display:flex;align-items:center;gap:6px}.mon input{width:110px}
+@media(max-width:620px){.prog{grid-template-columns:1fr}.plist{max-height:130px}}
+</style>
+<div class="panel" id="p-programs">
+  <div class="tb">
+    <button id="g-new" title="Create new program">＋ New</button><button id="g-ren">Rename</button><button id="g-del">Delete</button><button id="g-imp">Import</button><button id="g-copy">Copy code</button>
+    <span class="sep"></span><button id="g-up" class="pri" title="Kompiluje i wysyła program do kontrolera">⇪ Upload</button><button id="g-upall">Upload all</button><button id="g-prime" title="Set as start program">★ Set start</button>
+  </div>
+  <div class="tb">
+    <button id="g-start" title="Cycle Start" style="font-weight:700">▶ Cycle Start</button><button id="g-hold">❚❚ HOLD</button><button id="g-step" title="Step continues: jeden krok">⏭ Step</button><button id="g-abort">■ Abort</button>
+    <span class="sep"></span><button id="g-rep">Repeat continuous</button><button id="g-stpo">Step once</button><button id="g-dry">DryRun</button>
+    <span class="mon"><span class="mut">Monitor speed</span><input id="g-mon" type="range" min="1" max="100" value="100"><b id="g-monv">100%</b></span>
+  </div>
+  <div class="prog">
+    <div class="plist" id="g-list"></div>
+    <div>
+      <div class="ed"><div class="gut" id="gut"></div><div class="code"><pre id="hl"></pre><div class="curl" id="curl"></div><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div></div>
+      <div class="blist" id="blist"><div class="mut">Build list: kliknij Upload, aby skompilować program.</div></div>
+    </div>
+  </div>
+</div>
+
+<style>
+.tbl{border-collapse:collapse;width:100%;font:13px var(--mono)}
+.tbl th,.tbl td{border-bottom:1px solid var(--ln);padding:3px 5px;text-align:right;white-space:nowrap}.tbl th{color:var(--mut);font:500 12px "IBM Plex Sans";text-align:right;position:sticky;top:0;background:var(--pn2)}
+.tbl td:first-child,.tbl th:first-child{text-align:left}
+.tbl input{width:78px;font:13px var(--mono);text-align:right;min-height:26px;padding:2px 4px}
+.tbl input.dirty{color:var(--err);border-color:var(--err)}
+.scroll{overflow:auto}
+</style>
+<div class="panel" id="p-points">
+  <div class="row"><div class="seg" id="pt-kind"><button data-k="T" class="sel">Transformation</button><button data-k="J">Joint</button></div>
+    <button id="pt-new">＋ Nowy punkt</button><button id="pt-save" class="pri">SAVE</button><button id="pt-del">DELETE</button><span class="mut">Edytowane pola są czerwone do czasu SAVE.</span></div>
+  <div class="scroll"><table class="tbl" id="pt-tbl"></table></div>
+  <p class="mut">Punkty w AS: transformacyjne (X Y Z O A T) np. <code>p1</code>, złączowe (JT1–JT6) z <code>#</code> np. <code>#p1</code>.</p>
+</div>
+
+<div class="panel" id="p-hometool">
+  <div class="grp"><h3>Home</h3>
+    <div class="row" id="h-home"></div>
+    <div class="row"><button id="h-set" class="pri">Set Home (current)</button><button id="h-save">Save manual</button><button id="h-go">Go Home</button></div></div>
+  <div class="grp"><h3>Tool</h3>
+    <div class="row"><label>Active TOOL <select id="t-sel"><option value="0">NULL (flange)</option><option value="1">TOOL 1</option><option value="2">TOOL 2</option><option value="3">TOOL 3</option></select></label></div>
+    <div class="row" id="t-data"></div>
+    <div class="row"><button id="t-up" class="pri">Upload Tool</button><span class="mut">TOOL 1 = chwytak, TCP 55 mm od kołnierza (domyślnie).</span></div></div>
+</div>
+
+<style>
+.iog{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}
+.iog button{font:600 13px var(--mono);min-height:40px}
+</style>
+<div class="panel" id="p-io">
+  <div class="grp"><h3>Outputs (OX) — kliknij, aby przełączyć</h3><div class="iog" id="io-out"></div></div>
+  <div class="grp"><h3>Inputs (WX) — kliknij, aby zasymulować czujnik</h3><div class="iog" id="io-in"></div></div>
+  <div class="grp"><h3>Internal signals</h3><div class="iog" id="io-int"></div></div>
+</div>
+
+<div class="panel" id="p-vars"><div class="scroll"><table class="tbl" id="v-tbl"></table></div><p class="mut">Zmienne rzeczywiste i tekstowe (<code>$</code>). Aktualizują się na żywo podczas programu.</p></div>
+
+<style>.help h4{margin:14px 0 4px}.help code{font-family:var(--mono);background:var(--pn);padding:0 3px;border-radius:3px}.help p,.help li{max-width:75ch}</style>
+<div class="panel help" id="p-help">
+  <h4>Jak to działa</h4>
+  <p>Lewa strona naśladuje oprogramowanie astorino, prawa to robot 3D i teach pendant. Typowa kolejność: <b>Zeroing → MOTOR ON → TEACH</b>, jog i uczenie punktów, potem <b>Upload</b> programu, <b>REPEAT</b> i <b>Cycle Start</b>.</p>
+  <h4>Obsługiwane instrukcje AS</h4>
+  <p><code>JMOVE LMOVE C1MOVE C2MOVE HOME JAPPRO LAPPRO JDEPART LDEPART DRAW TDRAW JUMP DRIVE ALIGN</code><br>
+  <code>SPEED n [MM/S] [ALWAYS] ACCEL DECEL ACCURACY TOOL BASE</code><br>
+  <code>SIGNAL PULSE DLYSIG SWAIT TWAIT OPENI CLOSEI BITS</code><br>
+  <code>IF…THEN…ELSE…END · IF c GOTO n · FOR…TO…STEP…END · WHILE…DO…END · DO…UNTIL · CASE…OF VALUE…: ANY : END · CALL · RETURN · GOTO · HALT · PAUSE</code><br>
+  <code>POINT p = … · HERE p · DECOMPOSE a[0] = p · PRINT/TYPE · TIMER</code></p>
+  <p>Funkcje: <code>SHIFT(p BY x,y,z) TRANS() #PPOINT() DX DY DZ DISTANCE INRANGE SIG() SIN COS ATAN2 SQRT ABS INT MAX MIN VAL $ENCODE TIMER()</code>. Operatory: <code>+ - * / ^ MOD == &lt;&gt; &lt; &gt; &lt;= &gt;= AND OR NOT</code>. Komentarz: <code>;</code></p>
+  <h4>Terminal</h4>
+  <p><code>DO LMOVE p1</code> (tylko REPEAT), <code>EXECUTE main</code>, <code>HERE p1</code>, <code>PRINT x</code>, <code>WHERE</code>, <code>ZPOWER ON</code>, <code>ZZERO</code>, <code>ERESET</code>, <code>HOLD</code>, <code>CONTINUE</code>, <code>STOP</code>, <code>SPEED 50</code> (monitor), <code>LIST /L</code>, <code>LIST /R</code>, <code>DIRECTORY</code>, <code>HELP</code>.</p>
+  <h4>Uczciwie: czym to się różni od prawdziwego robota</h4>
+  <ul><li>Wymiary ramion są szacunkowe (zasięg 578 mm i zakresy osi zgodne z kartą katalogową). Wyślij wymiary z CAD, a podmienię je.</li>
+  <li>Kody i treści błędów są w stylu Kawasaki AS, ale nie są kopią 1:1 z astorino. Zrób zdjęcia prawdziwych błędów, a je podmienię.</li>
+  <li>Nie ma kolizji ani ACCURACY/blendingu (każdy ruch kończy się w punkcie).</li></ul>
+</div>
+</div>
+<div class="errbar" id="errbar"><span id="errtxt"></span><button id="errreset">RESET</button></div>
+<style>
+.term{height:clamp(130px,22vh,240px);display:flex;flex-direction:column;border-top:1px solid var(--ln);background:#0f1215;color:#cfd8df}
+.term .hd{display:flex;align-items:center;gap:8px;padding:3px 8px;font-size:12px;color:#8b98a5;background:#171b20}
+.term .hd button{min-height:24px;padding:1px 8px;font-size:12px;background:#22282f;border-color:#333b44;color:#cfd8df}
+.tout{flex:1;overflow:auto;padding:4px 8px;font:12.5px/1.45 var(--mono);white-space:pre-wrap}
+.tout .err{color:#ff7b72}.tout .sys{color:#79c0ff}.tout .cmd{color:#e3b341}.tout .warn{color:#e3b341}.tout .out{color:#d2f5dc}
+.tin{display:flex;border-top:1px solid #262c33}.tin span{padding:6px 2px 6px 8px;font-family:var(--mono);color:#e3b341}
+.tin input{flex:1;background:transparent;border:0;color:#e9f1f7;font-family:var(--mono);outline:none}
+</style>
+<section class="term"><div class="hd">Terminal <span style="flex:1"></span><button id="tcls">Clear</button></div><div class="tout" id="tout"></div><div class="tin"><span>&gt;</span><input id="tin" placeholder="np. WHERE, HERE p1, DO LMOVE p1, PRINT x" autocomplete="off" spellcheck="false"></div></section>
+</section>
+<div class="divider" id="divider" title="Przeciągnij"></div>
+<section class="right">
+<style>
+.view{position:relative;flex:1;min-height:240px;background:linear-gradient(#dfe4ea,#b9c2cc)}
+:root[data-theme=dark] .view{background:linear-gradient(#262c33,#14181c)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .view{background:linear-gradient(#262c33,#14181c)}}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.vtb{position:absolute;top:8px;left:8px;display:flex;gap:4px;flex-wrap:wrap}
+.vtb button{min-height:30px;padding:3px 8px;font-size:12px;background:rgba(255,255,255,.82);border-color:rgba(0,0,0,.15);color:#1b2128}
+.vtb button.on{background:var(--warn)}
+.vinfo{position:absolute;right:8px;bottom:8px;font:12px/1.4 var(--mono);background:rgba(15,18,21,.72);color:#e8eef3;padding:6px 8px;border-radius:5px;white-space:pre;pointer-events:none}
+.vload{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut)}
+</style>
+<div class="view" id="view"><div class="vload" id="vload">Ładowanie widoku 3D…</div>
+  <div class="vtb"><button id="v-reset">Widok</button><button id="v-top">Z góry</button><button id="v-trail" class="on">Ślad TCP</button><button id="v-pts" class="on">Punkty</button><button id="v-clear">Wyczyść ślad</button><button id="v-pend">Pendant</button></div>
+  <div class="vinfo" id="vinfo"></div></div>
+<style>
+.pend{background:#2b2f35;color:#e8ecef;padding:10px;border-top:4px solid #1b1e22;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:10px}
+.pend.hide{display:none}
+.pscr{background:#0d1418;border:2px solid #101215;border-radius:6px;padding:8px;font:12px/1.45 var(--mono);color:#cde9d8;min-height:180px;display:flex;flex-direction:column;gap:4px}
+.pscr .l1{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}.pscr .tag{padding:0 5px;border-radius:3px;background:#24313a}
+.pscr .tag.y{background:var(--warn);color:#111}.pscr .tag.r{background:var(--err);color:#fff}.pscr .tag.g{background:var(--ok);color:#fff}
+.pscr table{border-collapse:collapse;width:100%}.pscr td{padding:1px 4px;text-align:right}.pscr td:nth-child(odd){color:#7fa394;text-align:left}
+.pscr .em{color:#ff8f87;white-space:normal}
+.pkeys{display:flex;flex-direction:column;gap:6px}
+.pk{display:grid;gap:5px}
+.pk button{background:#4a5059;border:1px solid #1d2024;color:#f2f4f6;border-radius:6px;min-height:36px;font-weight:600;font-size:12.5px;padding:3px 4px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25);touch-action:none;user-select:none}
+.pk button:active{transform:translateY(1px);box-shadow:none}
+.pk button.on{background:var(--warn);color:#111}.pk button.grn{background:#1f7a46}.pk button.org{background:#b85710}.pk button.blu{background:#2556a8}
+.pk button.held{background:var(--warn);color:#111}
+.estop{width:62px;height:62px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ff6a5f,#b3120c 70%);border:5px solid #f2c200!important;color:#fff!important;font-size:11px!important;box-shadow:0 3px 0 #6d0b07!important}
+.estop.on{background:radial-gradient(circle at 40% 35%,#8f1a14,#4d0805 70%)!important}
+.ksw{display:flex;align-items:center;gap:8px}
+.ptop{display:flex;justify-content:space-between;align-items:center;gap:8px;grid-column:1/-1}
+.ptop .t{font-weight:700;letter-spacing:.5px;color:#aab3bb;font-size:12px}
+.pteach{display:flex;gap:5px}.pteach input{background:#1b1f23;border-color:#14171a;color:#fff;width:100%}
+@media(max-width:560px){.pend{grid-template-columns:1fr}}
+</style>
+<div class="pend" id="pend">
+  <div class="ptop"><span class="t">TEACH PENDANT</span>
+    <div class="ksw"><div class="pk" style="grid-template-columns:auto auto"><button id="pd-teach" class="blu">TEACH</button><button id="pd-rep">REPEAT</button></div>
+    <button class="estop" id="pd-estop" title="Emergency stop">E-STOP</button></div></div>
+  <div class="pscr" id="pscr"></div>
+  <div class="pkeys">
+    <div class="pk" style="grid-template-columns:repeat(3,1fr)"><button id="pd-en" title="Przycisk zezwolenia (trzymaj lub kliknij 2× aby zablokować)">A ENABLE</button><button id="pd-int">INTERP</button><button id="pd-reset">RESET</button></div>
+    <div class="pk" style="grid-template-columns:1fr 1fr 1fr 1fr" id="pd-jog"></div>
+    <div class="pk" style="grid-template-columns:repeat(4,1fr)"><button id="pd-spm">SPEED −</button><button id="pd-spp">SPEED +</button><button id="pd-motor" class="grn">MOTOR ON</button><button id="pd-home">HOME</button></div>
+    <div class="pk" style="grid-template-columns:repeat(3,1fr)"><button id="pd-cycle" class="grn">CYCLE START</button><button id="pd-hold" class="org">HOLD / RUN</button><button id="pd-check" title="Krok programu (CHECK FWD)">CHECK ▶</button></div>
+    <div class="pteach"><input id="pd-pname" list="pt-list" placeholder="punkt, np. p1"><div class="pk" style="flex:none;grid-template-columns:auto"><button id="pd-rec" class="blu">REC (HERE)</button></div></div>
+  </div>
+</div>
+</section>
+</main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/*CORE*/
+</script>
+<script>
+/*SIM*/
+</script>
+<script>
+/*UI*/
+</script>
+</body>
+</html>
