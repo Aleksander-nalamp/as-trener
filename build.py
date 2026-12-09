@@ -4,7 +4,8 @@ root = pathlib.Path(__file__).parent
 src = root / "src"
 strip = lambda s: re.sub(r"if \(typeof module[\s\S]*$", "", s)
 page = (src / "page.html").read_text(encoding="utf-8")
-page = (page.replace("/*CORE*/", strip((src / "core.js").read_text(encoding="utf-8")))
+page = (page.replace("/*THREE*/", (src / "vendor" / "three.min.js").read_text(encoding="utf-8"))
+            .replace("/*CORE*/", strip((src / "core.js").read_text(encoding="utf-8")))
             .replace("/*SIM*/", strip((src / "sim.js").read_text(encoding="utf-8")))
             .replace("/*UI*/", (src / "ui.js").read_text(encoding="utf-8")))
 out = root / "dist" / "index.html"

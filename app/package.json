@@ -1,0 +1,18 @@
+{
+  "name": "as-trener",
+  "productName": "AS Trener",
+  "version": "1.0.0",
+  "description": "Symulator robota astorino do nauki języka Kawasaki AS",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "node prepare.js && electron .",
+    "pack:mac": "node prepare.js && electron-packager . \"AS Trener\" --platform=darwin --arch=arm64,x64 --icon=assets/icon.icns --out=../release --overwrite --app-bundle-id=pl.astrener.app --ignore=\"^/(release|node_modules/\\.cache)\"",
+    "pack:win": "node prepare.js && electron-packager . \"AS Trener\" --platform=win32 --arch=x64 --out=../release --overwrite --ignore=\"^/(release|node_modules/\\.cache)\"",
+    "pack": "npm run pack:mac && npm run pack:win && node zip.js"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.6.2"
+  }
+}

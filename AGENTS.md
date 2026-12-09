@@ -2,8 +2,9 @@
 
 Symulator robota edukacyjnego **Kawasaki astorino** do nauki na egzamin zawodowy (technik robotyk).
 Lewa połowa okna naśladuje oprogramowanie astorino (zakładki Control, JOG, Programs, Points,
-Home/Tool, IO, Variables + Terminal + pasek statusu). Prawa połowa to robot 3D (three.js r128 z CDN)
-i klikalny teach pendant. Użytkownik pisze programy w języku **Kawasaki AS**.
+Home/Tool, IO, Variables + Terminal + pasek statusu). Prawa połowa to robot 3D (three.js r128 wbudowany w plik, działa offline)
+i klikalny teach pendant. Działa jako aplikacja na macOS i Windows (Electron, katalog `app/`)
+oraz jako pojedynczy plik HTML. Użytkownik pisze programy w języku **Kawasaki AS**.
 
 Właściciel projektu pisze po polsku – odpowiadaj po polsku. Etykiety w UI zostają po angielsku
 (tak jak w prawdziwym oprogramowaniu), opisy pomocnicze po polsku.
@@ -17,9 +18,13 @@ src/core.js   matematyka (macierze 4x4 row-major, kwaterniony), kinematyka FK/IK
 src/sim.js    klasa Sim = wirtualny kontroler: stan (TEACH/REPEAT, MOTOR, ZEROING, E-STOP, błąd),
               ewaluator wyrażeń, planowanie ruchu (JMOVE, LMOVE, C1/C2MOVE, APPRO/DEPART, DRAW, JUMP…),
               jog, VM wykonująca programy krok po kroku (tick(dt)), komendy terminala, zapis/odczyt
-src/ui.js     cały interfejs (DOM) + scena three.js + chwytak i kostki; owinięty w blok { }
+src/ui.js     cały interfejs (DOM) + scena three.js (model robota, stół, obiekty sceny, panel „Obiekty”),
+              chwytak; owinięty w blok { }
+src/vendor/three.min.js   three.js r128 (wklejany przez build.py, żeby działało bez internetu)
 src/page.html HTML + CSS; placeholdery /*CORE*/ /*SIM*/ /*UI*/ podmienia build.py
 build.py      skleja wszystko w dist/index.html (jeden plik, otwierany w przeglądarce)
+app/          aplikacja desktopowa Electron: main.js (okno + menu PL), prepare.js (kopiuje dist → app/web),
+              zip.js, assets/ (ikony). Wynik pakowania: release/
 tests/test_core.js        testy bez przeglądarki (node)
 tests/browser_smoke.py    opcjonalny test w Playwright
 ```
@@ -29,6 +34,8 @@ tests/browser_smoke.py    opcjonalny test w Playwright
 - Budowanie: `python3 build.py` → `dist/index.html` (otwórz w przeglądarce).
 - Testy: `node tests/test_core.js` (muszą przechodzić po każdej zmianie w core.js/sim.js).
 - Po zmianie czegokolwiek w `src/` zawsze przebuduj `dist/index.html`.
+- Aplikacja: `cd app && npm install` (raz), `npm start` (podgląd w oknie), `npm run pack` →
+  `release/AS-Trener-darwin-arm64.zip`, `-darwin-x64.zip`, `-win32-x64.zip` (bez podpisu cyfrowego).
 
 ## Kluczowe założenia
 
@@ -44,7 +51,10 @@ tests/browser_smoke.py    opcjonalny test w Playwright
 - Zmienne: jedna przestrzeń nazw `sim.vars` (małe litery). Punkty transformacyjne `{T:true,m}`,
   złączowe `#nazwa` → `{J:true,j}`, teksty `$nazwa`. TRUE = -1 (jak w AS).
 - Programy muszą być „wysłane” (Upload) zanim się je uruchomi – tak jak na prawdziwym robocie.
-- Stan projektu zapisuje się w localStorage przeglądarki (klucz `astrener.v1`).
+- Stan projektu zapisuje się w localStorage (klucz `astrener.v1`), scena/obiekty w `astrener.scene.v1`.
+- Wygląd: UI ciemne (grafit), akcent czerwony #e0393e; scena 3D jasna biało-szara; robot czarny
+  z małymi czerwonymi akcentami (pierścienie i dekle stawów). Obiekty sceny: kostka, walec, klocek (chwytane),
+  płyta, plansza A4 z figurami, paleta 2×2, pojemnik. Klik + przeciągnięcie w 3D przesuwa obiekt.
 
 ## Lista życzeń / dalsze kroki
 
