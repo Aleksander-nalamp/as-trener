@@ -10,7 +10,9 @@ class Sim {
     this.tools = { 1: [0, 0, 55, 0, 0, 0], 2: [0, 0, 0, 0, 0, 0], 3: [0, 0, 0, 0, 0, 0] };
     this.toolNo = 1; this.toolM = null; this.baseM = null;
     this.out = {}; this.inp = {}; this.timers = {};
-    this.gripSig = 1;
+    this.gripSig = 1;        // jeden sygnał: ON = zamknij
+    this.gripOpenSig = 0;    // >0: chwytak z zaworem 5/2 bistabilnym – osobny sygnał „otwórz” (np. zadania CKE)
+    this.gripClosed = false; this.zeroing = null;
     this.vars = {}; this.programs = {}; this.prime = null;
     this.run = null; this.motion = null; this.jog = null; this.pendingSigs = [];
     this.jogCfg = { mode: 'JOINT', speed: 3, stepDist: 1, stepSpeed: 10 };
@@ -50,12 +52,13 @@ class Sim {
   canMove(fromProgram) {
     if (this.estop) throw ERR.estop();
     if (this.error) throw ERR.inErr();
+    if (this.zeroing) throw ERR.zeroBusy();
     if (!this.zeroed) throw ERR.zero();
     if (!this.motor && !this.dryRun) throw ERR.motor();
   }
   setMotor(on) {
     if (on) { if (this.estop) return this.fail(ERR.estop()); if (this.error) { this.log('Reset the error before MOTOR ON.', 'warn'); return; } this.motor = true; this.log('Motor power ON.', 'sys'); }
-    else { this.motor = false; this.interruptMotion(); this.jog = null; if (this.run) this.run.held = true; this.log('Motor power OFF.', 'sys'); }
+    else { const was = this.motor; this.motor = false; this.interruptMotion(); this.jog = null; this.zeroing = null; if (this.run) this.run.held = true; if (was && this.zeroed) { this.zeroed = false; this.log('Motor power OFF. Zeroing is required after MOTOR ON.', 'sys'); } else this.log('Motor power OFF.', 'sys'); }
     this.changed();
   }
   setMode(m) {
@@ -64,12 +67,30 @@ class Sim {
   }
   setEstop(on) {
     this.estop = on;
-    if (on) { this.motor = false; this.interruptMotion(); this.jog = null; if (this.run) this.run.held = true; this.fail(ERR.estop()); }
+    if (on) { this.motor = false; this.zeroed = false; this.zeroing = null; this.interruptMotion(); this.jog = null; if (this.run) this.run.held = true; this.fail(ERR.estop()); }
     else { this.log('EMERGENCY STOP released. Press RESET.', 'sys'); this.changed(); }
   }
-  zero() {
+  // Zerowanie jak w astorino (enkodery inkrementalne): każda oś szuka czujnika i staje w 0°.
+  // Domyślna kolejność: nadgarstek (JT4-JT6) → JT3 → JT2 → JT1. Po zakończeniu robot stoi pionowo (wszystkie osie = 0).
+  zero(instant) {
     if (this.run && !this.run.held) return this.fail(ERR.running());
-    this.zeroed = true; this.log('Zeroing completed.', 'sys'); this.changed();
+    if (this.estop) return this.fail(ERR.estop());
+    if (this.error) { this.log('Reset the error before zeroing.', 'warn'); return; }
+    if (this.zeroing) return;
+    if (!this.motor) { this.motor = true; this.log('Motor power ON.', 'sys'); }
+    if (this.run) { this.run = null; }
+    this.zeroed = false; this.jog = null; this.motion = null;
+    if (instant) { this.j = [0, 0, 0, 0, 0, 0]; this.zeroed = true; this.log('Zeroing completed.', 'sys'); this.changed(); return; }
+    const seq = []; let cur = this.j.slice();
+    for (const g of [[3, 4, 5], [2], [1], [0]]) { const t = cur.slice(); g.forEach(i => { t[i] = 0; }); seq.push(t); cur = t; }
+    this.zeroing = { seq, k: 0 };
+    this.log('Zeroing ... (JT4-JT6, JT3, JT2, JT1)', 'sys'); this.changed();
+  }
+  stepZeroing() {
+    const z = this.zeroing;
+    if (z.k >= z.seq.length) { this.zeroing = null; this.zeroed = true; this.log('Zeroing completed.', 'sys'); this.changed(); return; }
+    const t = z.seq[z.k++]; const T = Math.max(0.3, ...t.map((v, i) => Math.abs(v - this.j[i]) / Math.min(VMAX[i], 30)));
+    this.motion = this.makeMotion([this.j.slice(), t], T, { a: 100, d: 100 });
   }
 
   // ---- I/O ----
@@ -83,7 +104,13 @@ class Sim {
   setSig(n, on) {
     n = Math.round(n);
     if (n >= 1001 && n <= 1064) { this.inp[n] = on; }
-    else if ((n >= 1 && n <= 64) || (n >= 2001 && n <= 2256)) { this.out[n] = on; if (n === this.gripSig) this.emit('grip', on); }
+    else if ((n >= 1 && n <= 64) || (n >= 2001 && n <= 2256)) {
+      this.out[n] = on;
+      if (this.gripOpenSig) { // zawór bistabilny: impuls/stan „zamknij” lub „otwórz”
+        if (on && n === this.gripSig && !this.gripClosed) { this.gripClosed = true; this.emit('grip', true); }
+        else if (on && n === this.gripOpenSig && this.gripClosed) { this.gripClosed = false; this.emit('grip', false); }
+      } else if (n === this.gripSig && this.gripClosed !== on) { this.gripClosed = on; this.emit('grip', on); }
+    }
     else throw ERR.sig(n);
     this.changed();
   }
@@ -150,6 +177,13 @@ class Sim {
       case 'DISTANCE': { need(2); const a = this.pose(A(0)), b = this.pose(A(1)); return Math.hypot(a[3]-b[3], a[7]-b[7], a[11]-b[11]); }
       case 'INRANGE': { const p = A(0); if (isJoint(p)) { const bad = p.j.findIndex((v, i) => !inLim(i, v)); return bad < 0 ? 0 : 1 << bad; } const r = this.ikTcp(p.m || this.pose(p)); return r.err ? (r.err.code === 'E1014' ? 128 : 1) : 0; }
       case 'TRANS': { const v = [0,0,0,0,0,0].map((d, i) => i < args.length ? N(i) : 0); return { T: true, m: M.fromXYZOAT(v) }; }
+      case 'FRAME': { // FRAME(a, b, c, d): oś X od a do b, płaszczyzna XY przez c, początek w d
+        need(4); const P = [0, 1, 2, 3].map(i => M.pos(this.pose(A(i))));
+        let x = v3.sub(P[1], P[0]); const lx = v3.len(x); if (lx < 1e-6) throw ERR.type('FRAME: points 1 and 2 are the same'); x = v3.sc(x, 1 / lx);
+        let z = v3.cr(x, v3.sub(P[2], P[0])); const lz = v3.len(z); if (lz < 1e-6) throw ERR.type('FRAME: points are on one line'); z = v3.sc(z, 1 / lz);
+        const y = v3.cr(z, x); const o = P[3];
+        return { T: true, m: [x[0], y[0], z[0], o[0], x[1], y[1], z[1], o[1], x[2], y[2], z[2], o[2], 0, 0, 0, 1] };
+      }
       case 'RX': return { T: true, m: M.Rx(N(0)) }; case 'RY': return { T: true, m: M.Ry(N(0)) }; case 'RZ': return { T: true, m: M.Rz(N(0)) };
       case '#PPOINT': { const v = [0,0,0,0,0,0].map((d, i) => i < args.length ? N(i) : 0); return { J: true, j: v }; }
       case 'HERE': return { T: true, m: this.tcp() };
@@ -286,6 +320,7 @@ class Sim {
     const dt = dtReal * this.warp; this.time += dt;
     // delayed signals
     if (this.pendingSigs.length) { this.pendingSigs = this.pendingSigs.filter(p => { if (this.time >= p.at) { try { this.setSig(p.s, p.on); } catch (e) {} return false; } return true; }); }
+    if (this.zeroing && !this.motion) { this.stepZeroing(); if (!this.zeroing && this._homeAfterZero) { this._homeAfterZero = false; this.motion = this.jointMotion(this.home, { s: { v: 30, unit: '%' }, a: 100, d: 100 }); } }
     if (this.motion) this.stepMotion(dt);
     if (this.jog) this.stepJog(dt);
     if (this.run && !this.run.held && !this.error) this.stepVM(dt);
@@ -448,7 +483,7 @@ class Sim {
       case 'signal': this.signal(ins.a.map(e => this.num(this.ev(e)))); return;
       case 'pulse': { const s = this.num(this.ev(ins.a[0])), t = ins.a[1] ? this.num(this.ev(ins.a[1])) : 0.2; this.setSig(s, true); this.pendingSigs.push({ s, on: false, at: this.time + t }); return; }
       case 'dlysig': { const s = this.num(this.ev(ins.a[0])), t = this.num(this.ev(ins.a[1])); this.sig(Math.abs(s)); this.pendingSigs.push({ s: Math.abs(s), on: s > 0, at: this.time + t }); return; }
-      case 'hand': this.setSig(this.gripSig, ins.close); return;
+      case 'hand': if (this.gripOpenSig) { this.setSig(ins.close ? this.gripOpenSig : this.gripSig, false); this.setSig(ins.close ? this.gripSig : this.gripOpenSig, true); } else this.setSig(this.gripSig, ins.close); return;
       case 'swait': { const list = ins.a.map(e => this.num(this.ev(e))); list.forEach(s => this.sig(Math.abs(s))); W('sig', { list }); return; }
       case 'twait': W('time', { left: Math.max(0, this.num(this.ev(ins.t))) }); return;
       case 'bits': { const s = this.num(this.ev(ins.s)), n = this.num(this.ev(ins.n)), v = this.num(this.ev(ins.e)); for (let i = 0; i < n; i++) this.setSig(s + i, !!(v & (1 << i))); return; }
@@ -489,7 +524,7 @@ class Sim {
     const up = s.toUpperCase(); const w = up.split(/\s+/)[0]; const arg = s.slice(w.length).trim();
     try {
       switch (w) {
-        case 'HELP': this.log('Commands: DO <instr>, EXECUTE [prog[,cycles]], PRIME prog, STEP, CONTINUE, HOLD, STOP/ABORT, ERESET, ZPOWER ON|OFF, ZZERO, SPEED n (monitor %), HERE p, POINT p = ..., PRINT expr, WHERE, DIRECTORY, LIST /L, LIST /R, TEACH, REPEAT, CPUTEMP, FREE, CLS', 'out'); return;
+        case 'HELP': this.log('Commands: DO <instr>, EXECUTE [prog[,cycles]], PRIME prog, STEP, CONTINUE, HOLD, STOP/ABORT, ERESET, ZPOWER ON|OFF, ZZERO, MZH (motor on + zeroing + home), SPEED n (monitor %), HERE p, POINT p = ..., PRINT expr, WHERE, DIRECTORY, LIST /L, LIST /R, TEACH, REPEAT, CPUTEMP, FREE, CLS', 'out'); return;
         case 'DO': { const st = parseStmt(arg); if (['move', 'home', 'appro', 'depart', 'draw', 'drive', 'align'].includes(st.op)) { if (this.mode !== 'REPEAT') throw ERR.teachRun(); if (this.run && !this.run.held) throw ERR.running(); this.canMove(); this.doMotion(st); } else { const tmp = { stack: [], held: false }; const c = compile(arg); if (c.errors.length) throw c.errors[0].err; this.exec(c.code[0], { pc: 0, slots: {}, prog: '(DO)' }); } return; }
         case 'EXECUTE': case 'EX': { const [p, c] = arg.split(','); this.execute(p ? p.trim() : this.prime, c ? (parseInt(c) < 0 ? Infinity : parseInt(c)) : 1); return; }
         case 'PRIME': this.prime = arg.toLowerCase(); this.log('Program ' + this.prime + ' selected.', 'out'); this.changed(); return;
@@ -500,6 +535,7 @@ class Sim {
         case 'ERESET': this.reset(); return;
         case 'ZPOWER': this.setMotor(/ON/.test(up)); return;
         case 'ZZERO': this.zero(); return;
+        case 'MZH': this.zero(); this._homeAfterZero = true; return;
         case 'TEACH': this.setMode('TEACH'); return;
         case 'REPEAT': this.setMode('REPEAT'); return;
         case 'SPEED': { const v = parseFloat(arg); if (!(v > 0 && v <= 100)) throw ERR.syntax('SPEED 1-100'); this.monitor = v; this.log('Monitor speed ' + v + '%', 'out'); this.changed(); return; }
@@ -529,13 +565,13 @@ class Sim {
   serialize() {
     const vars = {}; for (const [k, v] of Object.entries(this.vars)) vars[k] = isPose(v) ? { T: M.toXYZOAT(v.m) } : isJoint(v) ? { J: v.j } : v;
     const programs = {}; for (const [k, p] of Object.entries(this.programs)) programs[k] = { src: p.src, upSrc: p.code ? p.upSrc : null };
-    return { v: 1, vars, programs, home: this.home, tools: this.tools, toolNo: this.toolNo, prime: this.prime, j: this.j, gripSig: this.gripSig };
+    return { v: 1, vars, programs, home: this.home, tools: this.tools, toolNo: this.toolNo, prime: this.prime, j: this.j, gripSig: this.gripSig, gripOpenSig: this.gripOpenSig };
   }
   load(d) {
     if (!d || d.v !== 1) return false;
     this.vars = {}; for (const [k, v] of Object.entries(d.vars || {})) this.vars[k] = v && v.T ? { T: true, m: M.fromXYZOAT(v.T) } : v && v.J ? { J: true, j: v.J } : v;
     this.programs = {}; for (const [k, p] of Object.entries(d.programs || {})) { this.programs[k] = { src: p.src }; if (p.upSrc != null) { const c = compile(p.upSrc); if (!c.errors.length) { this.programs[k].code = c.code; this.programs[k].upSrc = p.upSrc; } } }
-    if (d.home) this.home = d.home; if (d.tools) this.tools = d.tools; if (d.toolNo != null) this.toolNo = d.toolNo; this.prime = d.prime || null; if (d.j) this.j = d.j; if (d.gripSig) this.gripSig = d.gripSig;
+    if (d.home) this.home = d.home; if (d.tools) this.tools = d.tools; if (d.toolNo != null) this.toolNo = d.toolNo; this.prime = d.prime || null; if (d.j) this.j = d.j; if (d.gripSig) this.gripSig = d.gripSig; this.gripOpenSig = d.gripOpenSig || 0;
     return true;
   }
 }

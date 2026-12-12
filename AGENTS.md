@@ -18,10 +18,12 @@ src/core.js   matematyka (macierze 4x4 row-major, kwaterniony), kinematyka FK/IK
 src/sim.js    klasa Sim = wirtualny kontroler: stan (TEACH/REPEAT, MOTOR, ZEROING, E-STOP, błąd),
               ewaluator wyrażeń, planowanie ruchu (JMOVE, LMOVE, C1/C2MOVE, APPRO/DEPART, DRAW, JUMP…),
               jog, VM wykonująca programy krok po kroku (tick(dt)), komendy terminala, zapis/odczyt
+src/tasks.js  zadania egzaminacyjne CKE ELM.08 110/111/112: opis, sygnały I/O, układ stanowiska, wzory kartek,
+              tabela TAK/NIE, wzorcowe rozwiązania (funkcja solution(id)); testowane w tests/test_core.js
 src/ui.js     cały interfejs (DOM) + scena three.js (model robota, stół, obiekty sceny, panel „Obiekty”),
               chwytak; owinięty w blok { }
 src/vendor/three.min.js   three.js r128 (wklejany przez build.py, żeby działało bez internetu)
-src/page.html HTML + CSS; placeholdery /*CORE*/ /*SIM*/ /*UI*/ podmienia build.py
+src/page.html HTML + CSS; placeholdery /*THREE*/ /*CORE*/ /*SIM*/ /*TASKS*/ /*UI*/ podmienia build.py
 build.py      skleja wszystko w dist/index.html (jeden plik, otwierany w przeglądarce)
 app/          aplikacja desktopowa Electron: main.js (okno + menu PL), prepare.js (kopiuje dist → app/web),
               zip.js, assets/ (ikony). Wynik pakowania: release/
@@ -50,11 +52,22 @@ tests/browser_smoke.py    opcjonalny test w Playwright
   podmieniaj je w `ERR` (core.js), gdy użytkownik dostarczy prawdziwe komunikaty.
 - Zmienne: jedna przestrzeń nazw `sim.vars` (małe litery). Punkty transformacyjne `{T:true,m}`,
   złączowe `#nazwa` → `{J:true,j}`, teksty `$nazwa`. TRUE = -1 (jak w AS).
+- Zerowanie (enkodery inkrementalne): `sim.zero()` włącza MOTOR ON i animuje osie JT4-6 → JT3 → JT2 → JT1 do 0°
+  (robot pionowo). MOTOR OFF i E-STOP kasują zerowanie. Pendant: **A + HOME**; Control: Zeroing; terminal: ZZERO, MZH.
+- Teach pendant naśladuje prawdziwy (biała obudowa, kluczyk TEACH/REPEAT, ENABLE z boku, klawisz A = ALT:
+  A+HOME zerowanie, REC/A+INS/A+DEL/POS MOD edytują program z pendanta i od razu robią Upload).
+- Chwytak: `sim.gripSig` = zamknij; `sim.gripOpenSig` > 0 = zawór 5/2 bistabilny z osobnym sygnałem „otwórz”
+  (zadania CKE: 12 = otwórz, 13 = zamknij). Obiekt w chwytaku liczony od kołnierza + 55 mm (nie od aktywnego TOOL).
+- Zadania CKE (zakładka Egzamin): S1 = 1009, S2 = 1010 (NC), B1 = 1011; H1 = 9, H2 = 10, H3 = 11 (założenie:
+  X3 = IN8..15 → 1009..1016, X4 = OUT8..15 → 9..16). W zad. 111 H1/H2 są celowo zamienione (przycisk „Napraw”).
+  Pisak (obiekt `pen`) rysuje po kartce (`board`), gdy jego koniec dotyka kartki. Czujnik B1 = obiekt `wmag`.
 - Programy muszą być „wysłane” (Upload) zanim się je uruchomi – tak jak na prawdziwym robocie.
 - Stan projektu zapisuje się w localStorage (klucz `astrener.v1`), scena/obiekty w `astrener.scene.v1`.
-- Wygląd: UI ciemne (grafit), akcent czerwony #e0393e; scena 3D jasna biało-szara; robot czarny
-  z małymi czerwonymi akcentami (pierścienie i dekle stawów). Obiekty sceny: kostka, walec, klocek (chwytane),
-  płyta, plansza A4 z figurami, paleta 2×2, pojemnik. Klik + przeciągnięcie w 3D przesuwa obiekt.
+- Wygląd: UI ciemne (grafit), akcent czerwony #e0393e; scena 3D jasna biało-szara; perforowana płyta 800×500
+  z czerwonymi uchwytami, żółta skrzynka E-STOP; robot czarny (PET-G) z silnikami krokowymi i zielonymi
+  sterownikami, skrzynka podstawy z czerwonym kwadratem, napis „astorino”, czerwone szczęki chwytaka. Obiekty sceny: kostka, walec, klocek, pisak (chwytane),
+  płyta, plansza A4 (wzory: ogólny, p110, p111, p112), paleta 2×2, pojemnik, magazyn detalu z czujnikiem,
+  magazyn opadowy, magazyn narzędzi, panel S1/S2/H1-H3. Stan stanowiska: localStorage `astrener.station.v1`. Klik + przeciągnięcie w 3D przesuwa obiekt.
 
 ## Lista życzeń / dalsze kroki
 

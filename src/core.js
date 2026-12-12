@@ -131,6 +131,7 @@ const ERR = {
   repJog: () => new ASErr('P1004', 'Cannot jog in REPEAT mode.'),
   inErr: () => new ASErr('P1005', 'Error is not reset. Press RESET.'),
   zero: () => new ASErr('P1006', 'Zeroing is not completed.'),
+  zeroBusy: () => new ASErr('P1007', 'Zeroing in progress.'),
   range: n => new ASErr('E1013', 'Destination is out of motion range. (JT' + n + ')'),
   reach: () => new ASErr('E1014', 'Destination is out of reach.'),
   path: n => new ASErr('E1015', 'Cannot move along straight line. (JT' + n + ' / singularity)'),

@@ -7,6 +7,7 @@ page = (src / "page.html").read_text(encoding="utf-8")
 page = (page.replace("/*THREE*/", (src / "vendor" / "three.min.js").read_text(encoding="utf-8"))
             .replace("/*CORE*/", strip((src / "core.js").read_text(encoding="utf-8")))
             .replace("/*SIM*/", strip((src / "sim.js").read_text(encoding="utf-8")))
+            .replace("/*TASKS*/", strip((src / "tasks.js").read_text(encoding="utf-8")))
             .replace("/*UI*/", (src / "ui.js").read_text(encoding="utf-8")))
 out = root / "dist" / "index.html"
 out.parent.mkdir(exist_ok=True)

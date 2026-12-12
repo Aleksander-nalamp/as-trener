@@ -1,7 +1,7 @@
 // Testy rdzenia bez przeglądarki: node tests/test_core.js
 const fs = require('fs'), path = require('path');
 const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8').replace(/if \(typeof module[\s\S]*$/, '');
-eval(rd('core.js') + rd('sim.js') + ';global.Sim=Sim;global.FK=FK;global.IK=IK;global.M=M;global.LIM=LIM;');
+eval(rd('core.js') + rd('sim.js') + rd('tasks.js') + ';global.solution=solution;global.Sim=Sim;global.FK=FK;global.IK=IK;global.M=M;global.LIM=LIM;');
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m); } else console.log('ok  ', m); };
 
 // 1. kinematyka: FK -> IK -> FK
@@ -58,4 +58,24 @@ const errs = (() => { s.programs.bad = { src: 'FOR i=1 TO 3\nGOTO 99\nLMOVEE p1'
 ok(errs.includes('P0103') && errs.includes('P0105') && errs.includes('P0102'), 'błędy kompilacji: ' + errs.join(','));
 s.programs.far = { src: 'LMOVE TRANS(900,0,0,0,180,0)' }; s.upload('far'); s.execute('far'); for (let i = 0; i < 50; i++) s.tick(.05);
 ok(s.error && s.error.code === 'E1014', 'punkt poza zasięgiem -> E1014');
+
+// 4. zerowanie (sekwencja osi) i MOTOR OFF kasuje zerowanie
+{ const z = new Sim(); z.j = [10, 20, 90, 5, 90, 30]; z.zero(); let t = 0; while ((z.zeroing || z.motion) && t < 60) { z.tick(0.05); t += 0.05; }
+  ok(z.zeroed && z.motor && z.j.every(v => Math.abs(v) < 1e-6), 'Zeroing: MOTOR ON + wszystkie osie 0° (' + t.toFixed(1) + ' s)');
+  z.setMotor(false); ok(!z.zeroed, 'MOTOR OFF wymaga ponownego zerowania'); }
+// 5. FRAME + chwytak z dwoma sygnałami (zawór 5/2)
+{ const z = new Sim(); z.zeroed = true; z.motor = true; z.mode = 'REPEAT'; z.gripSig = 13; z.gripOpenSig = 12; const g = []; z.on('grip', v => g.push(v));
+  z.programs.f = { src: 'POINT o = TRANS(300,0,0)\nPOINT xa = TRANS(300,-100,0)\nPOINT yb = TRANS(400,0,0)\nPOINT u1 = FRAME(o, xa, yb, o)\nPOINT q = u1 + TRANS(10,20,0)\nSIGNAL 13\nSIGNAL -13, 12\nCLOSEI\nOPENI' };
+  ok(z.upload('f').length === 0, 'FRAME kompiluje się'); z.execute('f'); for (let i = 0; i < 40 && z.run; i++) z.tick(0.05);
+  const q = M.pos(z.vars.q.m); ok(Math.abs(q[0] - 320) < 1e-6 && Math.abs(q[1] + 10) < 1e-6, 'FRAME: q = ' + q.map(v => v.toFixed(1)));
+  ok(g.join() === 'true,false,true,false', 'chwytak bistabilny: ' + g.join()); }
+// 6. wzorcowe rozwiązania zadań CKE 110/111/112 – kompilacja i przejazd bez błędu (zasięg, łuki)
+for (const id of ['110', '111', '112']) {
+  const z = new Sim(); z.zeroed = true; z.motor = true; z.mode = 'REPEAT'; z.gripSig = 13; z.gripOpenSig = 12;
+  const sol = solution(id); for (const [k, v] of Object.entries(sol.points)) z.vars[k] = { T: true, m: M.fromXYZOAT(v) };
+  let ce = 0; for (const [k, src] of Object.entries(sol.programs)) { z.programs[k] = { src }; ce += z.upload(k).length; }
+  z.setSig(1011, true); z.setSig(1009, true); z.execute(sol.prime); let t = 0, moves = 0;
+  while (z.run && t < 400 && !z.error) { z.tick(0.05); t += 0.05; if (z.motion) moves++; }
+  ok(!ce && !z.error && moves > 50, `zadanie ${id}: rozwiązanie działa (${t.toFixed(0)} s symulacji${z.run ? ', pętla' : ''})`);
+}
 process.exit(fails ? 1 : 0);
