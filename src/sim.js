@@ -1,9 +1,13 @@
 // ===================== Simulated controller: state, evaluator, motion, VM =====================
 const isPose = v => v && v.T === true, isJoint = v => v && v.J === true;
 const TRUE = -1;
+// pozycja wyłączenia napędów (złożony, jak na rysunkach z manuala) i położenia czujników zerowania (szacunkowe)
+const POWER_OFF_POS = [0, -60, 155, 0, 0, 0];
+const ZERO_SENSOR = [-60, -75, 166, -45, -40, -90];
 class Sim {
   constructor() {
-    this.j = [0, 0, 90, 0, 90, 0];
+    this.j = POWER_OFF_POS.slice(); // po włączeniu robot stoi złożony w pozycji wyłączenia napędów
+    this.powerOffPos = POWER_OFF_POS.slice();
     this.zeroed = false; this.motor = false; this.mode = 'TEACH'; this.estop = false; this.error = null;
     this.dryRun = false; this.monitor = 100; this.warp = 1; this.time = 0;
     this.home = [0, 0, 90, 0, 90, 0];
@@ -58,7 +62,14 @@ class Sim {
   }
   setMotor(on) {
     if (on) { if (this.estop) return this.fail(ERR.estop()); if (this.error) { this.log('Reset the error before MOTOR ON.', 'warn'); return; } this.motor = true; this.log('Motor power ON.', 'sys'); }
-    else { const was = this.motor; this.motor = false; this.interruptMotion(); this.jog = null; this.zeroing = null; if (this.run) this.run.held = true; if (was && this.zeroed) { this.zeroed = false; this.log('Motor power OFF. Zeroing is required after MOTOR ON.', 'sys'); } else this.log('Motor power OFF.', 'sys'); }
+    else {
+      // jak w astorino: po zerowaniu robot najpierw jedzie do pozycji wyłączenia napędów (Power Off Position), potem wyłącza silniki
+      if (this.motor && this.zeroed && !this.estop && !this.error && !this._powerOff && !this.zeroing) {
+        this.interruptMotion(); this.jog = null; if (this.run) this.run.held = true;
+        this._powerOff = true; this.motion = this.jointMotion(this.powerOffPos, { s: { v: 100, unit: '%' }, a: 100, d: 100 });
+        this.log('Moving to power off position ...', 'sys'); this.changed(); return;
+      }
+      this._powerOff = false; const was = this.motor; this.motor = false; this.interruptMotion(); this.jog = null; this.zeroing = null; if (this.run) this.run.held = true; if (was && this.zeroed) { this.zeroed = false; this.log('Motor power OFF. Zeroing is required after MOTOR ON.', 'sys'); } else this.log('Motor power OFF.', 'sys'); }
     this.changed();
   }
   setMode(m) {
@@ -81,15 +92,16 @@ class Sim {
     if (this.run) { this.run = null; }
     this.zeroed = false; this.jog = null; this.motion = null;
     if (instant) { this.j = [0, 0, 0, 0, 0, 0]; this.zeroed = true; this.log('Zeroing completed.', 'sys'); this.changed(); return; }
+    // domyślna procedura z manuala astorino (Appendix 1): JT1…JT6 po kolei, każda oś najpierw do czujnika, potem do 0°
     const seq = []; let cur = this.j.slice();
-    for (const g of [[3, 4, 5], [2], [1], [0]]) { const t = cur.slice(); g.forEach(i => { t[i] = 0; }); seq.push(t); cur = t; }
+    for (let i = 0; i < 6; i++) { const a = cur.slice(); a[i] = ZERO_SENSOR[i]; const b = a.slice(); b[i] = 0; seq.push(a, b); cur = b; }
     this.zeroing = { seq, k: 0 };
-    this.log('Zeroing ... (JT4-JT6, JT3, JT2, JT1)', 'sys'); this.changed();
+    this.log('Zeroing ... (JT1 → JT6: sensor → 0°)', 'sys'); this.changed();
   }
   stepZeroing() {
     const z = this.zeroing;
     if (z.k >= z.seq.length) { this.zeroing = null; this.zeroed = true; this.log('Zeroing completed.', 'sys'); this.changed(); return; }
-    const t = z.seq[z.k++]; const T = Math.max(0.3, ...t.map((v, i) => Math.abs(v - this.j[i]) / Math.min(VMAX[i], 30)));
+    const t = z.seq[z.k++]; const T = Math.max(0.3, ...t.map((v, i) => Math.abs(v - this.j[i]) / Math.min(VMAX[i], 40)));
     this.motion = this.makeMotion([this.j.slice(), t], T, { a: 100, d: 100 });
   }
 
@@ -320,6 +332,7 @@ class Sim {
     const dt = dtReal * this.warp; this.time += dt;
     // delayed signals
     if (this.pendingSigs.length) { this.pendingSigs = this.pendingSigs.filter(p => { if (this.time >= p.at) { try { this.setSig(p.s, p.on); } catch (e) {} return false; } return true; }); }
+    if (this._powerOff && !this.motion) this.setMotor(false);
     if (this.zeroing && !this.motion) { this.stepZeroing(); if (!this.zeroing && this._homeAfterZero) { this._homeAfterZero = false; this.motion = this.jointMotion(this.home, { s: { v: 30, unit: '%' }, a: 100, d: 100 }); } }
     if (this.motion) this.stepMotion(dt);
     if (this.jog) this.stepJog(dt);

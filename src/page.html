@@ -32,6 +32,12 @@ code{font-family:var(--mono)}
 <body>
 <style>
 #app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+.tasksw{display:flex;align-items:center;gap:4px;padding:3px 4px 3px 10px;border:1px solid #3a3f46;border-radius:9px;background:#1d2126}
+.tasksw span{font:700 11px var(--sans);letter-spacing:1px;color:#e0393e;margin-right:4px}
+.tasksw button{display:flex;flex-direction:column;align-items:center;line-height:1.05;min-height:0;padding:4px 12px;font-weight:700;font-size:14px;border-radius:6px;background:#2a2f36;border:1px solid #3a3f46;color:#cfd4da}
+.tasksw button small{font-size:9.5px;font-weight:500;color:#8a929c}
+.tasksw button.sel{background:#e0393e;border-color:#e0393e;color:#fff}.tasksw button.sel small{color:#ffe1e2}
+#stn-t{cursor:pointer;text-decoration:underline dotted}
 .top{display:flex;align-items:center;gap:12px;padding:7px 12px;background:linear-gradient(#171a1e,#111316);border-bottom:1px solid #000;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.2px;margin-right:6px;white-space:nowrap}.brand small{font-weight:400;color:var(--mut)}
 .brand .logo{width:22px;height:22px;border-radius:6px;background:#0a0a0b;border:1px solid #2d3238;display:grid;place-items:center}
@@ -51,6 +57,7 @@ code{font-family:var(--mono)}
 <div id="app">
 <header class="top">
   <div class="brand"><span class="logo"><i></i></span>AS Trener <small>· symulator astorino (nieoficjalny)</small></div>
+  <div class="tasksw" id="tasksw" title="Przełącz zadanie: zmienia scenę, kartkę z rysunkiem, lampki, programy, punkty i polecenie"><span>ZADANIE</span><button data-task="110">110<small>16.01 · 19.01</small></button><button data-task="111">111<small>17.01</small></button><button data-task="112">112<small>18.01</small></button><button data-task="free">Wolne<small>bez zadania</small></button></div>
   <div class="lamps" id="lamps"></div>
   <span class="modechip" id="modechip">TEACH</span>
 </header>
@@ -228,7 +235,8 @@ code{font-family:var(--mono)}
   <h4>Jak to działa</h4>
   <p>Lewa strona naśladuje oprogramowanie astorino, prawa to robot 3D i teach pendant. Typowa kolejność: <b>Zeroing → MOTOR ON → TEACH</b>, jog i uczenie punktów, potem <b>Upload</b> programu, <b>REPEAT</b> i <b>Cycle Start</b>.</p>
   <h4>Zerowanie</h4>
-  <p>astorino ma enkodery inkrementalne, więc po włączeniu i po każdym MOTOR OFF / E-STOP trzeba go wyzerować: na pendancie <b>A + HOME</b> (przytrzymaj albo kliknij A, potem HOME), w zakładce Control przycisk <b>Zeroing</b> albo w terminalu <code>ZZERO</code> (<code>MZH</code> = zerowanie + HOME). Zerowanie samo włącza MOTOR ON, rusza kolejno JT4-JT6, JT3, JT2, JT1 i kończy z osiami na 0° (robot pionowo).</p>
+  <p>astorino ma enkodery inkrementalne, więc po włączeniu i po każdym MOTOR OFF / E-STOP trzeba go wyzerować: na pendancie <b>A + HOME</b> (przytrzymaj albo kliknij A, potem HOME), w zakładce Control przycisk <b>Zeroing</b> albo w terminalu <code>ZZERO</code> (<code>MZH</code> = zerowanie + HOME). Zerowanie samo włącza MOTOR ON i – jak w domyślnej procedurze z manuala astorino – zeruje osie po kolei <b>JT1 → JT2 → JT3 → JT4 → JT5 → JT6</b>: każda oś jedzie najpierw do swojego czujnika, potem do 0°. Na końcu robot stoi wyprostowany pionowo (wszystkie osie 0°).</p>
+  <p>Po włączeniu robot stoi <b>złożony</b> w pozycji wyłączenia napędów (Power Off Position). Gdy wyłączasz silniki (MOTOR OFF) po zerowaniu, robot najpierw sam składa się do tej pozycji, a dopiero potem wyłącza napędy – wtedy nie opadnie. Po E-STOP robot zatrzymuje się od razu w miejscu.</p>
   <h4>Teach pendant (klawisze jak w astorino, A = ALT)</h4>
   <p><b>A + HOME</b> zerowanie · <b>HOME</b> jazda do HOME · <b>MOTOR</b> MOTOR ON/OFF · <b>SPEED</b> prędkość jog 1-5 (A: prędkość dla REC) · <b>INTERP</b> JOINT/BASE/TOOL (A: instrukcja dla REC: JMOVE, LMOVE, C1MOVE…) · <b>REC</b> dopisuje ruch do aktualnej pozycji (nowy punkt pN) · <b>A + INS</b> wstawia nad kursorem · <b>A + DEL</b> usuwa linię · <b>POS MOD</b> uczy na nowo punkt z linii pod kursorem (A: edycja linii) · <b>GO/CHECK</b> krok programu · <b>CONT</b> krok/ciągle (A: CYCLE START) · <b>HOLD</b> (A: RUN) · <b>GRIP</b> zamknij (A: otwórz) · cyfry + <b>ON/OFF</b> ustawia wyjście · <b>TOOL/BS</b> kasuje cyfrę (A: TOOL 1-3) · <b>MENU</b> ekrany: program, pozycja, I/O, status · <b>◀ ▶</b> wybór programu, <b>▲ ▼</b> linia, <b>ENTER</b> ustaw jako program startowy. Kluczyk przełącza TEACH/REPEAT, <b>ENABLE</b> z boku to przycisk zezwolenia – bez niego w TEACH nie ma ruchu.</p>
   <h4>Obsługiwane instrukcje AS</h4>

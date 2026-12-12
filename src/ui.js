@@ -4,7 +4,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const f3 = v => (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3);
 const sim = new Sim();
 window.sim = sim;
-const STORE = 'astrener.v1';
+const STORE = 'astrener.v1', SCENE_STORE_KEY = 'astrener.scene.v1';
 
 // ---------- extra controller helpers ----------
 Sim.prototype.goHome = function () {
@@ -71,8 +71,8 @@ HOME
 let selProg = null;
 let saved = null; try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) {}
 if (!(saved && sim.load(saved) && userProgs().length)) loadExample();
+sim.j = sim.powerOffPos.slice(); // po włączeniu: robot złożony, niewyzerowany (enkodery inkrementalne)
 selProg = selProg || sim.prime || userProgs()[0];
-sim.j = sim.home.slice();
 let saveT = 0;
 const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(STORE, JSON.stringify(sim.serialize())); } catch (e) {} }, 600); };
 const _ser = sim.serialize.bind(sim);
@@ -97,7 +97,7 @@ function ask(q, def = '', opt = {}) {
 }
 
 // ---------- tabs ----------
-let curTab = 'programs'; try { curTab = localStorage.getItem('astrener.tab') || 'programs'; } catch (e) {}
+let curTab = 'exam'; let firstRun = true; try { firstRun = !localStorage.getItem(SCENE_STORE_KEY); curTab = localStorage.getItem('astrener.tab') || 'exam'; } catch (e) {}
 function showTab(t) {
   curTab = t;
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
@@ -554,8 +554,9 @@ function dropObj(o) {
 function resetCubes() { defaultScene(); selObj = null; station = { task: null, lamps: { H1: 9, H2: 10, H3: 11 }, S1: 1009, S2: 1010 }; saveStation(); saveScene(); if (R3) syncObjMeshes(); renderObjPanel(); }
 let gripRel = null, heldObj = null;
 const gripFrame = () => M.mul(FK(sim.j).m, M.T(0, 0, 55)); // środek szczęk chwytaka (niezależnie od aktywnego TOOL)
-{ const h = objs.find(o => Array.isArray(o.held)); objs.forEach(o => { if (o !== h) delete o.held; }); // obiekt zapisany jako trzymany w chwytaku
+function restoreHeld() { const h = objs.find(o => Array.isArray(o.held)); objs.forEach(o => { if (o !== h) delete o.held; }); // obiekt zapisany jako trzymany w chwytaku
   if (h) { heldObj = h; gripRel = h.held; delete h.held; sim.gripClosed = true; sim.out[sim.gripSig] = true; if (sim.gripOpenSig) sim.out[sim.gripOpenSig] = false; h.m = M.mul(gripFrame(), gripRel); } }
+restoreHeld();
 sim.on('grip', on => {
   const T = gripFrame(); const p = M.pos(T);
   if (on) {
@@ -1047,7 +1048,7 @@ function renderExam() {
   $('p-exam').innerHTML = `<h3>Egzamin ELM.08 – zadania z arkuszy CKE</h3>
   <div class="days">${Object.entries(TASKS).map(([id, t]) => `<button data-ex="${id}" class="${id === examSel ? 'sel' : ''}">Zadanie ${id}<br><small>${t.days.join(', ')}</small></button>`).join('')}</div>
   <div class="card"><b>${esc(T.title)}</b>${T.summary}${lampNote}
-   <div class="row"><button class="pri" id="ex-load">Ustaw stanowisko zadania ${examSel}</button><button id="ex-sol">Wczytaj przykładowe rozwiązanie</button></div>
+   <div class="row"><button class="pri" id="ex-load">Ustaw stanowisko od nowa</button><button id="ex-sol">Wczytaj przykładowe rozwiązanie</button></div>
    <p class="mut">Stanowisko w symulatorze odwzorowuje rozmieszczenie z rysunków CKE (płyta 500×800, paleta, magazyny, panel S1/S2/H1-H3), ale odległości są dopasowane do zasięgu robota w symulatorze. Przyciski S1 i S2 oraz lampki są na dole widoku 3D.</p></div>
   <div class="card"><b>Przypisanie sygnałów (schemat CKE: X3 → wejścia, X4 → wyjścia)</b>
    <table><tr><th></th><th>Sygnał AS</th><th>Opis</th></tr>${ioRows(TASK_IO.in.slice(0, 3))}${ioRows(TASK_IO.out.slice(0, 5))}</table>
@@ -1065,7 +1066,7 @@ function renderExam() {
 }
 $('p-exam').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.ex) { examSel = b.dataset.ex; renderExam(); }
+  if (b.dataset.ex) switchTask(b.dataset.ex);
   else if (b.id === 'ex-load') loadTaskStation(examSel);
   else if (b.id === 'ex-sol') loadTaskSolution(examSel);
   else if (b.id === 'ex-fix') { station.lamps = { ...TASKS[examSel].lampsFixed }; saveStation(); sim.log('Okablowanie lampek naprawione: H1 = 9 (X4:1), H2 = 10 (X4:2).', 'sys'); renderExam(); }
@@ -1073,7 +1074,51 @@ $('p-exam').addEventListener('click', e => {
   else if (b.id === 'ex-clear') { quiz[examSel] = { a: {}, checked: false }; renderExam(); }
 });
 $('p-exam').addEventListener('change', e => { const sl = e.target.closest('select[data-q]'); if (!sl) return; quiz[examSel].a[+sl.dataset.q] = sl.value; });
+// ---------- przełącznik zadań: każde zadanie ma własną scenę, stanowisko, programy i punkty ----------
+const WS_STORE = 'astrener.ws.v1';
+let ws = {}; try { ws = JSON.parse(localStorage.getItem(WS_STORE) || '{}') || {}; } catch (e) {}
+const curTaskKey = () => station.task || 'free';
+function starterProgram(id) {
+  const T = TASKS[id], name = id === '110' ? 'zad110' : 'egzamin';
+  const src = `; ELM.08 – zadanie ${id}: ${T.title}
+; Polecenie: zakładka Egzamin (po lewej). Sygnały: S1 = 1009, S2 = 1010 (NC), B1 = 1011
+; Lampki: H1 = 9, H2 = 10, H3 = 11. Chwytak: SIGNAL -13, 12 = otwórz, SIGNAL -12, 13 = zamknij
+HOME
+; tu napisz swój program
+HOME
+`;
+  return { name, src };
+}
+function snapshotWS() { saveScene(); let scene = null; try { scene = JSON.parse(localStorage.getItem(SCENE_STORE) || 'null'); } catch (e) {} ws[curTaskKey()] = { sim: sim.serialize(), scene, station: { ...station } }; try { localStorage.setItem(WS_STORE, JSON.stringify(ws)); } catch (e) {} }
+function switchTask(id) {
+  if (id !== 'free' && !TASKS[id]) return;
+  if (id !== 'free') examSel = id;
+  if (id === curTaskKey()) { renderExam(); taskSwUI(); return; }
+  sim.abort(); snapshotWS();
+  const w = ws[id]; heldObj = null; selObj = null;
+  if (w && w.sim && w.scene) { // powrót do zadania: dokładnie tak, jak je zostawiłeś
+    const j = sim.j.slice(); sim.load(w.sim); sim.j = j;
+    station = { ...w.station }; saveStation();
+    objs.length = 0; for (const o of w.scene) if (OBJ_TYPES[o.type]) objs.push(o); objSeq = Math.max(0, ...objs.map(o => o.id)) + 1;
+    for (let n = 1; n <= 16; n++) sim.out[n] = false; sim.gripClosed = false;
+    restoreHeld(); saveScene(); if (R3) { syncObjMeshes(); window.clearInk && clearInk(); } renderObjPanel(); stationUI();
+  } else if (id === 'free') {
+    sim.programs = {}; sim.vars = {}; loadExample(); setGripSigs(1, 0); resetCubes();
+  } else { // pierwsze otwarcie zadania: stanowisko z arkusza + pusty program z nagłówkiem
+    loadTaskStation(id);
+    const st = starterProgram(id); sim.programs = { [st.name]: { src: st.src } }; sim.vars = {}; sim.prime = st.name;
+    sim.home = [0, 0, 90, 0, 90, 0]; sim.toolNo = 1; sim.toolM = null;
+  }
+  selProg = sim.prime || Object.keys(sim.programs)[0] || null;
+  loadEditor(); progList && progList(); sim.emit('vars'); save(); sim.changed(); renderExam(); taskSwUI();
+  sim.log(id === 'free' ? 'Tryb wolny (bez zadania): przykładowa scena i program.' : `Przełączono na zadanie ${id}: stanowisko, kartka, lampki, programy i punkty tego zadania. Polecenie: zakładka Egzamin.`, 'sys');
+}
+function taskSwUI() { document.querySelectorAll('#tasksw button').forEach(b => b.classList.toggle('sel', b.dataset.task === curTaskKey())); }
+$('tasksw').addEventListener('click', e => { const b = e.target.closest('button[data-task]'); if (b) switchTask(b.dataset.task); });
+$('stn-t').onclick = () => showTab('exam');
 renderExam();
+if (firstRun) { loadTaskStation('110'); const st = starterProgram('110'); sim.programs = { [st.name]: { src: st.src } }; sim.vars = {}; sim.prime = selProg = st.name; save(); }
+taskSwUI();
 
 // ---------- main loop ----------
 let last = performance.now();

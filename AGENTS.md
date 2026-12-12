@@ -52,8 +52,10 @@ tests/browser_smoke.py    opcjonalny test w Playwright
   podmieniaj je w `ERR` (core.js), gdy użytkownik dostarczy prawdziwe komunikaty.
 - Zmienne: jedna przestrzeń nazw `sim.vars` (małe litery). Punkty transformacyjne `{T:true,m}`,
   złączowe `#nazwa` → `{J:true,j}`, teksty `$nazwa`. TRUE = -1 (jak w AS).
-- Zerowanie (enkodery inkrementalne): `sim.zero()` włącza MOTOR ON i animuje osie JT4-6 → JT3 → JT2 → JT1 do 0°
-  (robot pionowo). MOTOR OFF i E-STOP kasują zerowanie. Pendant: **A + HOME**; Control: Zeroing; terminal: ZZERO, MZH.
+- Zerowanie (enkodery inkrementalne): `sim.zero()` włącza MOTOR ON i – jak w manualu astorino 09.2025, Appendix 1 –
+  zeruje JT1 → JT6 po kolei (każda oś: do czujnika `ZERO_SENSOR`, potem 0°), robot kończy pionowo. Start i MOTOR OFF:
+  pozycja wyłączenia `POWER_OFF_POS` (złożony; MOTOR OFF po zerowaniu najpierw tam jedzie). Kąty czujników i
+  pozycji wyłączenia są szacunkowe (z rysunków). MOTOR OFF i E-STOP kasują zerowanie. Pendant: **A + HOME**; Control: Zeroing; terminal: ZZERO, MZH.
 - Teach pendant naśladuje prawdziwy (biała obudowa, kluczyk TEACH/REPEAT, ENABLE z boku, klawisz A = ALT:
   A+HOME zerowanie, REC/A+INS/A+DEL/POS MOD edytują program z pendanta i od razu robią Upload).
 - Chwytak: `sim.gripSig` = zamknij; `sim.gripOpenSig` > 0 = zawór 5/2 bistabilny z osobnym sygnałem „otwórz”
@@ -62,6 +64,8 @@ tests/browser_smoke.py    opcjonalny test w Playwright
   X3 = IN8..15 → 1009..1016, X4 = OUT8..15 → 9..16). W zad. 111 H1/H2 są celowo zamienione (przycisk „Napraw”).
   Pisak (obiekt `pen`) rysuje po kartce (`board`), gdy jego koniec dotyka kartki. Czujnik B1 = obiekt `wmag`.
 - Programy muszą być „wysłane” (Upload) zanim się je uruchomi – tak jak na prawdziwym robocie.
+- Każde zadanie (110/111/112/wolne) ma własny zestaw: programy, punkty, scena, stanowisko (`astrener.ws.v1`,
+  przełącznik ZADANIE w górnym pasku, `switchTask(id)` w ui.js).
 - Stan projektu zapisuje się w localStorage (klucz `astrener.v1`), scena/obiekty w `astrener.scene.v1`.
 - Wygląd: UI ciemne (grafit), akcent czerwony #e0393e; scena 3D jasna biało-szara; perforowana płyta 800×500
   z czerwonymi uchwytami, żółta skrzynka E-STOP; robot czarny (PET-G) z silnikami krokowymi i zielonymi

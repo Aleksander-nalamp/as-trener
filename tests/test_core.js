@@ -62,7 +62,8 @@ ok(s.error && s.error.code === 'E1014', 'punkt poza zasięgiem -> E1014');
 // 4. zerowanie (sekwencja osi) i MOTOR OFF kasuje zerowanie
 { const z = new Sim(); z.j = [10, 20, 90, 5, 90, 30]; z.zero(); let t = 0; while ((z.zeroing || z.motion) && t < 60) { z.tick(0.05); t += 0.05; }
   ok(z.zeroed && z.motor && z.j.every(v => Math.abs(v) < 1e-6), 'Zeroing: MOTOR ON + wszystkie osie 0° (' + t.toFixed(1) + ' s)');
-  z.setMotor(false); ok(!z.zeroed, 'MOTOR OFF wymaga ponownego zerowania'); }
+  z.setMotor(false); t = 0; while (z.motor && t < 60) { z.tick(0.05); t += 0.05; }
+  ok(!z.zeroed && !z.motor && z.j.every((v, i) => Math.abs(v - z.powerOffPos[i]) < 1e-6), 'MOTOR OFF: jazda do pozycji wyłączenia, potem ponowne zerowanie (' + t.toFixed(1) + ' s)'); }
 // 5. FRAME + chwytak z dwoma sygnałami (zawór 5/2)
 { const z = new Sim(); z.zeroed = true; z.motor = true; z.mode = 'REPEAT'; z.gripSig = 13; z.gripOpenSig = 12; const g = []; z.on('grip', v => g.push(v));
   z.programs.f = { src: 'POINT o = TRANS(300,0,0)\nPOINT xa = TRANS(300,-100,0)\nPOINT yb = TRANS(400,0,0)\nPOINT u1 = FRAME(o, xa, yb, o)\nPOINT q = u1 + TRANS(10,20,0)\nSIGNAL 13\nSIGNAL -13, 12\nCLOSEI\nOPENI' };

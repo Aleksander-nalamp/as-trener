@@ -32,6 +32,12 @@ code{font-family:var(--mono)}
 <body>
 <style>
 #app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+.tasksw{display:flex;align-items:center;gap:4px;padding:3px 4px 3px 10px;border:1px solid #3a3f46;border-radius:9px;background:#1d2126}
+.tasksw span{font:700 11px var(--sans);letter-spacing:1px;color:#e0393e;margin-right:4px}
+.tasksw button{display:flex;flex-direction:column;align-items:center;line-height:1.05;min-height:0;padding:4px 12px;font-weight:700;font-size:14px;border-radius:6px;background:#2a2f36;border:1px solid #3a3f46;color:#cfd4da}
+.tasksw button small{font-size:9.5px;font-weight:500;color:#8a929c}
+.tasksw button.sel{background:#e0393e;border-color:#e0393e;color:#fff}.tasksw button.sel small{color:#ffe1e2}
+#stn-t{cursor:pointer;text-decoration:underline dotted}
 .top{display:flex;align-items:center;gap:12px;padding:7px 12px;background:linear-gradient(#171a1e,#111316);border-bottom:1px solid #000;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.2px;margin-right:6px;white-space:nowrap}.brand small{font-weight:400;color:var(--mut)}
 .brand .logo{width:22px;height:22px;border-radius:6px;background:#0a0a0b;border:1px solid #2d3238;display:grid;place-items:center}
@@ -51,6 +57,7 @@ code{font-family:var(--mono)}
 <div id="app">
 <header class="top">
   <div class="brand"><span class="logo"><i></i></span>AS Trener <small>· symulator astorino (nieoficjalny)</small></div>
+  <div class="tasksw" id="tasksw" title="Przełącz zadanie: zmienia scenę, kartkę z rysunkiem, lampki, programy, punkty i polecenie"><span>ZADANIE</span><button data-task="110">110<small>16.01 · 19.01</small></button><button data-task="111">111<small>17.01</small></button><button data-task="112">112<small>18.01</small></button><button data-task="free">Wolne<small>bez zadania</small></button></div>
   <div class="lamps" id="lamps"></div>
   <span class="modechip" id="modechip">TEACH</span>
 </header>
@@ -228,7 +235,8 @@ code{font-family:var(--mono)}
   <h4>Jak to działa</h4>
   <p>Lewa strona naśladuje oprogramowanie astorino, prawa to robot 3D i teach pendant. Typowa kolejność: <b>Zeroing → MOTOR ON → TEACH</b>, jog i uczenie punktów, potem <b>Upload</b> programu, <b>REPEAT</b> i <b>Cycle Start</b>.</p>
   <h4>Zerowanie</h4>
-  <p>astorino ma enkodery inkrementalne, więc po włączeniu i po każdym MOTOR OFF / E-STOP trzeba go wyzerować: na pendancie <b>A + HOME</b> (przytrzymaj albo kliknij A, potem HOME), w zakładce Control przycisk <b>Zeroing</b> albo w terminalu <code>ZZERO</code> (<code>MZH</code> = zerowanie + HOME). Zerowanie samo włącza MOTOR ON, rusza kolejno JT4-JT6, JT3, JT2, JT1 i kończy z osiami na 0° (robot pionowo).</p>
+  <p>astorino ma enkodery inkrementalne, więc po włączeniu i po każdym MOTOR OFF / E-STOP trzeba go wyzerować: na pendancie <b>A + HOME</b> (przytrzymaj albo kliknij A, potem HOME), w zakładce Control przycisk <b>Zeroing</b> albo w terminalu <code>ZZERO</code> (<code>MZH</code> = zerowanie + HOME). Zerowanie samo włącza MOTOR ON i – jak w domyślnej procedurze z manuala astorino – zeruje osie po kolei <b>JT1 → JT2 → JT3 → JT4 → JT5 → JT6</b>: każda oś jedzie najpierw do swojego czujnika, potem do 0°. Na końcu robot stoi wyprostowany pionowo (wszystkie osie 0°).</p>
+  <p>Po włączeniu robot stoi <b>złożony</b> w pozycji wyłączenia napędów (Power Off Position). Gdy wyłączasz silniki (MOTOR OFF) po zerowaniu, robot najpierw sam składa się do tej pozycji, a dopiero potem wyłącza napędy – wtedy nie opadnie. Po E-STOP robot zatrzymuje się od razu w miejscu.</p>
   <h4>Teach pendant (klawisze jak w astorino, A = ALT)</h4>
   <p><b>A + HOME</b> zerowanie · <b>HOME</b> jazda do HOME · <b>MOTOR</b> MOTOR ON/OFF · <b>SPEED</b> prędkość jog 1-5 (A: prędkość dla REC) · <b>INTERP</b> JOINT/BASE/TOOL (A: instrukcja dla REC: JMOVE, LMOVE, C1MOVE…) · <b>REC</b> dopisuje ruch do aktualnej pozycji (nowy punkt pN) · <b>A + INS</b> wstawia nad kursorem · <b>A + DEL</b> usuwa linię · <b>POS MOD</b> uczy na nowo punkt z linii pod kursorem (A: edycja linii) · <b>GO/CHECK</b> krok programu · <b>CONT</b> krok/ciągle (A: CYCLE START) · <b>HOLD</b> (A: RUN) · <b>GRIP</b> zamknij (A: otwórz) · cyfry + <b>ON/OFF</b> ustawia wyjście · <b>TOOL/BS</b> kasuje cyfrę (A: TOOL 1-3) · <b>MENU</b> ekrany: program, pozycja, I/O, status · <b>◀ ▶</b> wybór programu, <b>▲ ▼</b> linia, <b>ENTER</b> ustaw jako program startowy. Kluczyk przełącza TEACH/REPEAT, <b>ENABLE</b> z boku to przycisk zezwolenia – bez niego w TEACH nie ma ruchu.</p>
   <h4>Obsługiwane instrukcje AS</h4>
@@ -795,9 +803,13 @@ function importAS(text, fallbackName) {
 // ===================== Simulated controller: state, evaluator, motion, VM =====================
 const isPose = v => v && v.T === true, isJoint = v => v && v.J === true;
 const TRUE = -1;
+// pozycja wyłączenia napędów (złożony, jak na rysunkach z manuala) i położenia czujników zerowania (szacunkowe)
+const POWER_OFF_POS = [0, -60, 155, 0, 0, 0];
+const ZERO_SENSOR = [-60, -75, 166, -45, -40, -90];
 class Sim {
   constructor() {
-    this.j = [0, 0, 90, 0, 90, 0];
+    this.j = POWER_OFF_POS.slice(); // po włączeniu robot stoi złożony w pozycji wyłączenia napędów
+    this.powerOffPos = POWER_OFF_POS.slice();
     this.zeroed = false; this.motor = false; this.mode = 'TEACH'; this.estop = false; this.error = null;
     this.dryRun = false; this.monitor = 100; this.warp = 1; this.time = 0;
     this.home = [0, 0, 90, 0, 90, 0];
@@ -852,7 +864,14 @@ class Sim {
   }
   setMotor(on) {
     if (on) { if (this.estop) return this.fail(ERR.estop()); if (this.error) { this.log('Reset the error before MOTOR ON.', 'warn'); return; } this.motor = true; this.log('Motor power ON.', 'sys'); }
-    else { const was = this.motor; this.motor = false; this.interruptMotion(); this.jog = null; this.zeroing = null; if (this.run) this.run.held = true; if (was && this.zeroed) { this.zeroed = false; this.log('Motor power OFF. Zeroing is required after MOTOR ON.', 'sys'); } else this.log('Motor power OFF.', 'sys'); }
+    else {
+      // jak w astorino: po zerowaniu robot najpierw jedzie do pozycji wyłączenia napędów (Power Off Position), potem wyłącza silniki
+      if (this.motor && this.zeroed && !this.estop && !this.error && !this._powerOff && !this.zeroing) {
+        this.interruptMotion(); this.jog = null; if (this.run) this.run.held = true;
+        this._powerOff = true; this.motion = this.jointMotion(this.powerOffPos, { s: { v: 100, unit: '%' }, a: 100, d: 100 });
+        this.log('Moving to power off position ...', 'sys'); this.changed(); return;
+      }
+      this._powerOff = false; const was = this.motor; this.motor = false; this.interruptMotion(); this.jog = null; this.zeroing = null; if (this.run) this.run.held = true; if (was && this.zeroed) { this.zeroed = false; this.log('Motor power OFF. Zeroing is required after MOTOR ON.', 'sys'); } else this.log('Motor power OFF.', 'sys'); }
     this.changed();
   }
   setMode(m) {
@@ -875,15 +894,16 @@ class Sim {
     if (this.run) { this.run = null; }
     this.zeroed = false; this.jog = null; this.motion = null;
     if (instant) { this.j = [0, 0, 0, 0, 0, 0]; this.zeroed = true; this.log('Zeroing completed.', 'sys'); this.changed(); return; }
+    // domyślna procedura z manuala astorino (Appendix 1): JT1…JT6 po kolei, każda oś najpierw do czujnika, potem do 0°
     const seq = []; let cur = this.j.slice();
-    for (const g of [[3, 4, 5], [2], [1], [0]]) { const t = cur.slice(); g.forEach(i => { t[i] = 0; }); seq.push(t); cur = t; }
+    for (let i = 0; i < 6; i++) { const a = cur.slice(); a[i] = ZERO_SENSOR[i]; const b = a.slice(); b[i] = 0; seq.push(a, b); cur = b; }
     this.zeroing = { seq, k: 0 };
-    this.log('Zeroing ... (JT4-JT6, JT3, JT2, JT1)', 'sys'); this.changed();
+    this.log('Zeroing ... (JT1 → JT6: sensor → 0°)', 'sys'); this.changed();
   }
   stepZeroing() {
     const z = this.zeroing;
     if (z.k >= z.seq.length) { this.zeroing = null; this.zeroed = true; this.log('Zeroing completed.', 'sys'); this.changed(); return; }
-    const t = z.seq[z.k++]; const T = Math.max(0.3, ...t.map((v, i) => Math.abs(v - this.j[i]) / Math.min(VMAX[i], 30)));
+    const t = z.seq[z.k++]; const T = Math.max(0.3, ...t.map((v, i) => Math.abs(v - this.j[i]) / Math.min(VMAX[i], 40)));
     this.motion = this.makeMotion([this.j.slice(), t], T, { a: 100, d: 100 });
   }
 
@@ -1114,6 +1134,7 @@ class Sim {
     const dt = dtReal * this.warp; this.time += dt;
     // delayed signals
     if (this.pendingSigs.length) { this.pendingSigs = this.pendingSigs.filter(p => { if (this.time >= p.at) { try { this.setSig(p.s, p.on); } catch (e) {} return false; } return true; }); }
+    if (this._powerOff && !this.motion) this.setMotor(false);
     if (this.zeroing && !this.motion) { this.stepZeroing(); if (!this.zeroing && this._homeAfterZero) { this._homeAfterZero = false; this.motion = this.jointMotion(this.home, { s: { v: 30, unit: '%' }, a: 100, d: 100 }); } }
     if (this.motion) this.stepMotion(dt);
     if (this.jog) this.stepJog(dt);
@@ -1695,7 +1716,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const f3 = v => (Math.abs(v) < 5e-4 ? 0 : v).toFixed(3);
 const sim = new Sim();
 window.sim = sim;
-const STORE = 'astrener.v1';
+const STORE = 'astrener.v1', SCENE_STORE_KEY = 'astrener.scene.v1';
 
 // ---------- extra controller helpers ----------
 Sim.prototype.goHome = function () {
@@ -1762,8 +1783,8 @@ HOME
 let selProg = null;
 let saved = null; try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) {}
 if (!(saved && sim.load(saved) && userProgs().length)) loadExample();
+sim.j = sim.powerOffPos.slice(); // po włączeniu: robot złożony, niewyzerowany (enkodery inkrementalne)
 selProg = selProg || sim.prime || userProgs()[0];
-sim.j = sim.home.slice();
 let saveT = 0;
 const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(STORE, JSON.stringify(sim.serialize())); } catch (e) {} }, 600); };
 const _ser = sim.serialize.bind(sim);
@@ -1788,7 +1809,7 @@ function ask(q, def = '', opt = {}) {
 }
 
 // ---------- tabs ----------
-let curTab = 'programs'; try { curTab = localStorage.getItem('astrener.tab') || 'programs'; } catch (e) {}
+let curTab = 'exam'; let firstRun = true; try { firstRun = !localStorage.getItem(SCENE_STORE_KEY); curTab = localStorage.getItem('astrener.tab') || 'exam'; } catch (e) {}
 function showTab(t) {
   curTab = t;
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
@@ -2245,8 +2266,9 @@ function dropObj(o) {
 function resetCubes() { defaultScene(); selObj = null; station = { task: null, lamps: { H1: 9, H2: 10, H3: 11 }, S1: 1009, S2: 1010 }; saveStation(); saveScene(); if (R3) syncObjMeshes(); renderObjPanel(); }
 let gripRel = null, heldObj = null;
 const gripFrame = () => M.mul(FK(sim.j).m, M.T(0, 0, 55)); // środek szczęk chwytaka (niezależnie od aktywnego TOOL)
-{ const h = objs.find(o => Array.isArray(o.held)); objs.forEach(o => { if (o !== h) delete o.held; }); // obiekt zapisany jako trzymany w chwytaku
+function restoreHeld() { const h = objs.find(o => Array.isArray(o.held)); objs.forEach(o => { if (o !== h) delete o.held; }); // obiekt zapisany jako trzymany w chwytaku
   if (h) { heldObj = h; gripRel = h.held; delete h.held; sim.gripClosed = true; sim.out[sim.gripSig] = true; if (sim.gripOpenSig) sim.out[sim.gripOpenSig] = false; h.m = M.mul(gripFrame(), gripRel); } }
+restoreHeld();
 sim.on('grip', on => {
   const T = gripFrame(); const p = M.pos(T);
   if (on) {
@@ -2738,7 +2760,7 @@ function renderExam() {
   $('p-exam').innerHTML = `<h3>Egzamin ELM.08 – zadania z arkuszy CKE</h3>
   <div class="days">${Object.entries(TASKS).map(([id, t]) => `<button data-ex="${id}" class="${id === examSel ? 'sel' : ''}">Zadanie ${id}<br><small>${t.days.join(', ')}</small></button>`).join('')}</div>
   <div class="card"><b>${esc(T.title)}</b>${T.summary}${lampNote}
-   <div class="row"><button class="pri" id="ex-load">Ustaw stanowisko zadania ${examSel}</button><button id="ex-sol">Wczytaj przykładowe rozwiązanie</button></div>
+   <div class="row"><button class="pri" id="ex-load">Ustaw stanowisko od nowa</button><button id="ex-sol">Wczytaj przykładowe rozwiązanie</button></div>
    <p class="mut">Stanowisko w symulatorze odwzorowuje rozmieszczenie z rysunków CKE (płyta 500×800, paleta, magazyny, panel S1/S2/H1-H3), ale odległości są dopasowane do zasięgu robota w symulatorze. Przyciski S1 i S2 oraz lampki są na dole widoku 3D.</p></div>
   <div class="card"><b>Przypisanie sygnałów (schemat CKE: X3 → wejścia, X4 → wyjścia)</b>
    <table><tr><th></th><th>Sygnał AS</th><th>Opis</th></tr>${ioRows(TASK_IO.in.slice(0, 3))}${ioRows(TASK_IO.out.slice(0, 5))}</table>
@@ -2756,7 +2778,7 @@ function renderExam() {
 }
 $('p-exam').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.ex) { examSel = b.dataset.ex; renderExam(); }
+  if (b.dataset.ex) switchTask(b.dataset.ex);
   else if (b.id === 'ex-load') loadTaskStation(examSel);
   else if (b.id === 'ex-sol') loadTaskSolution(examSel);
   else if (b.id === 'ex-fix') { station.lamps = { ...TASKS[examSel].lampsFixed }; saveStation(); sim.log('Okablowanie lampek naprawione: H1 = 9 (X4:1), H2 = 10 (X4:2).', 'sys'); renderExam(); }
@@ -2764,7 +2786,51 @@ $('p-exam').addEventListener('click', e => {
   else if (b.id === 'ex-clear') { quiz[examSel] = { a: {}, checked: false }; renderExam(); }
 });
 $('p-exam').addEventListener('change', e => { const sl = e.target.closest('select[data-q]'); if (!sl) return; quiz[examSel].a[+sl.dataset.q] = sl.value; });
+// ---------- przełącznik zadań: każde zadanie ma własną scenę, stanowisko, programy i punkty ----------
+const WS_STORE = 'astrener.ws.v1';
+let ws = {}; try { ws = JSON.parse(localStorage.getItem(WS_STORE) || '{}') || {}; } catch (e) {}
+const curTaskKey = () => station.task || 'free';
+function starterProgram(id) {
+  const T = TASKS[id], name = id === '110' ? 'zad110' : 'egzamin';
+  const src = `; ELM.08 – zadanie ${id}: ${T.title}
+; Polecenie: zakładka Egzamin (po lewej). Sygnały: S1 = 1009, S2 = 1010 (NC), B1 = 1011
+; Lampki: H1 = 9, H2 = 10, H3 = 11. Chwytak: SIGNAL -13, 12 = otwórz, SIGNAL -12, 13 = zamknij
+HOME
+; tu napisz swój program
+HOME
+`;
+  return { name, src };
+}
+function snapshotWS() { saveScene(); let scene = null; try { scene = JSON.parse(localStorage.getItem(SCENE_STORE) || 'null'); } catch (e) {} ws[curTaskKey()] = { sim: sim.serialize(), scene, station: { ...station } }; try { localStorage.setItem(WS_STORE, JSON.stringify(ws)); } catch (e) {} }
+function switchTask(id) {
+  if (id !== 'free' && !TASKS[id]) return;
+  if (id !== 'free') examSel = id;
+  if (id === curTaskKey()) { renderExam(); taskSwUI(); return; }
+  sim.abort(); snapshotWS();
+  const w = ws[id]; heldObj = null; selObj = null;
+  if (w && w.sim && w.scene) { // powrót do zadania: dokładnie tak, jak je zostawiłeś
+    const j = sim.j.slice(); sim.load(w.sim); sim.j = j;
+    station = { ...w.station }; saveStation();
+    objs.length = 0; for (const o of w.scene) if (OBJ_TYPES[o.type]) objs.push(o); objSeq = Math.max(0, ...objs.map(o => o.id)) + 1;
+    for (let n = 1; n <= 16; n++) sim.out[n] = false; sim.gripClosed = false;
+    restoreHeld(); saveScene(); if (R3) { syncObjMeshes(); window.clearInk && clearInk(); } renderObjPanel(); stationUI();
+  } else if (id === 'free') {
+    sim.programs = {}; sim.vars = {}; loadExample(); setGripSigs(1, 0); resetCubes();
+  } else { // pierwsze otwarcie zadania: stanowisko z arkusza + pusty program z nagłówkiem
+    loadTaskStation(id);
+    const st = starterProgram(id); sim.programs = { [st.name]: { src: st.src } }; sim.vars = {}; sim.prime = st.name;
+    sim.home = [0, 0, 90, 0, 90, 0]; sim.toolNo = 1; sim.toolM = null;
+  }
+  selProg = sim.prime || Object.keys(sim.programs)[0] || null;
+  loadEditor(); progList && progList(); sim.emit('vars'); save(); sim.changed(); renderExam(); taskSwUI();
+  sim.log(id === 'free' ? 'Tryb wolny (bez zadania): przykładowa scena i program.' : `Przełączono na zadanie ${id}: stanowisko, kartka, lampki, programy i punkty tego zadania. Polecenie: zakładka Egzamin.`, 'sys');
+}
+function taskSwUI() { document.querySelectorAll('#tasksw button').forEach(b => b.classList.toggle('sel', b.dataset.task === curTaskKey())); }
+$('tasksw').addEventListener('click', e => { const b = e.target.closest('button[data-task]'); if (b) switchTask(b.dataset.task); });
+$('stn-t').onclick = () => showTab('exam');
 renderExam();
+if (firstRun) { loadTaskStation('110'); const st = starterProgram('110'); sim.programs = { [st.name]: { src: st.src } }; sim.vars = {}; sim.prime = selProg = st.name; save(); }
+taskSwUI();
 
 // ---------- main loop ----------
 let last = performance.now();
