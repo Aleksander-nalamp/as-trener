@@ -387,7 +387,7 @@ function pendKey(k, alt) {
     case 'interp': if (alt) { recIdx = (recIdx + 1) % REC_INS.length; pmsg('REC: instrukcja ' + REC_INS[recIdx]); } else { const o = ['JOINT', 'BASE', 'TOOL']; sim.jogCfg.mode = o[(o.indexOf(sim.jogCfg.mode) + 1) % 3]; buildJogRows(); } break;
     case 'tool': if (alt) { sim.toolNo = sim.toolNo % 3 + 1; sim.toolM = null; homeTool(); save(); sim.changed(); pmsg('TOOL ' + sim.toolNo); } else { pBuf = pBuf.slice(0, -1); } break;
     case 'home':
-      if (alt) { pmsg('Zerowanie… (MOTOR ON → JT4-6, JT3, JT2, JT1)'); sim.zero(); }
+      if (alt) { pmsg('Zerowanie… (MOTOR ON → pozycja wyzerowana)'); sim.zero(); }
       else if (needEnable('pojechać do HOME')) { sim.goHome(); pmsg('HOME'); }
       break;
     case 'motor': if (alt) { sim.jogCfg.speed = 5; pmsg('Prędkość TEACH = 5'); } else sim.setMotor(!sim.motor); break;
@@ -495,21 +495,21 @@ function resize3d() { if (!R3) return; const w = view.clientWidth, h = view.clie
 // ---------- scene objects (kostki, walce, płyty, plansze, palety, pojemniki) ----------
 // Każdy obiekt: { id, type, name, w, d, h, color, grip, m }  m = macierz 4x4 (środek bryły), wymiary w mm.
 const OBJ_TYPES = {
-  cube:   { name: 'Kostka',          w: 25,  d: 25,  h: 25, color: '#2f80ed', grip: true },
+  cube:   { name: 'Kostka',          w: 28,  d: 28,  h: 25, color: '#1f7ae0', grip: true },
   cyl:    { name: 'Walec',           w: 25,  d: 25,  h: 30, color: '#e0393e', grip: true },
   block:  { name: 'Klocek',          w: 50,  d: 25,  h: 25, color: '#f2b705', grip: true },
   plate:  { name: 'Płyta',           w: 200, d: 150, h: 10, color: '#9aa3ab', grip: false },
   board:  { name: 'Plansza A4',      w: 297, d: 210, h: 3,  color: '#ffffff', grip: false },
-  pallet: { name: 'Paleta 2×2',      w: 120, d: 120, h: 2,  color: '#b7d4f0', grip: false },
+  pallet: { name: 'Paleta 2×2',      w: 100, d: 100, h: 2,  color: '#8fb8ec', grip: false },
   box:    { name: 'Pojemnik',        w: 150, d: 100, h: 60, color: '#5b6670', grip: false, cont: true },
-  wmag:   { name: 'Magazyn detalu + czujnik', w: 50, d: 50, h: 30, color: '#d6dade', grip: false, cont: true },
-  drop:   { name: 'Magazyn opadowy', w: 50, d: 50, h: 100, color: '#c6ccd2', grip: false, cont: true },
-  toolmag:{ name: 'Magazyn narzędzi', w: 60, d: 60, h: 40, color: '#e6e8ea', grip: false, cont: true },
+  wmag:   { name: 'Magazyn detalu + czujnik', w: 52, d: 52, h: 30, color: '#9cc2f0', grip: false, cont: true },
+  drop:   { name: 'Magazyn opadowy', w: 90, d: 55, h: 80, color: '#8db6ea', grip: false, cont: true },
+  toolmag:{ name: 'Magazyn narzędzi', w: 113, d: 66, h: 40, color: '#b9d3f3', grip: false, cont: true },
   pen:    { name: 'Narzędzie – pisak', w: 20, d: 20, h: 80, color: '#2f6fd6', grip: true },
-  panel:  { name: 'Panel S1 S2 H1 H2 H3', w: 200, d: 46, h: 40, color: '#2a2e33', grip: false },
+  panel:  { name: 'Panel S1 S2 H1 H2 H3', w: 205, d: 50, h: 40, color: '#2a2e33', grip: false },
 };
 const STATION_STORE = 'astrener.station.v1';
-let station = { task: null, lamps: { H1: 9, H2: 10, H3: 11 }, S1: 1009, S2: 1010 };
+let station = { task: null, lamps: { H1: 1, H2: 2, H3: 3 }, S1: 1001, S2: 1002 };
 try { const st = JSON.parse(localStorage.getItem(STATION_STORE) || 'null'); if (st && st.lamps) station = st; } catch (e) {}
 const saveStation = () => { try { localStorage.setItem(STATION_STORE, JSON.stringify(station)); } catch (e) {} };
 const SCENE_STORE = 'astrener.scene.v1';
@@ -551,7 +551,7 @@ function dropObj(o) {
   const yaw = Math.atan2(o.m[4], o.m[0]) * R2D;
   o.m = objPose(o.m[3], o.m[7], supportZ(o, o.m[3], o.m[7]), o.h, yaw);
 }
-function resetCubes() { defaultScene(); selObj = null; station = { task: null, lamps: { H1: 9, H2: 10, H3: 11 }, S1: 1009, S2: 1010 }; saveStation(); saveScene(); if (R3) syncObjMeshes(); renderObjPanel(); }
+function resetCubes() { defaultScene(); selObj = null; station = { task: null, lamps: { H1: 1, H2: 2, H3: 3 }, S1: 1001, S2: 1002 }; saveStation(); saveScene(); if (R3) syncObjMeshes(); renderObjPanel(); }
 let gripRel = null, heldObj = null;
 const gripFrame = () => M.mul(FK(sim.j).m, M.T(0, 0, 55)); // środek szczęk chwytaka (niezależnie od aktywnego TOOL)
 function restoreHeld() { const h = objs.find(o => Array.isArray(o.held)); objs.forEach(o => { if (o !== h) delete o.held; }); // obiekt zapisany jako trzymany w chwytaku
@@ -626,32 +626,53 @@ function init3d() {
     g.translate(0, 0, z0 + b); return mesh(g, m);
   };
 
-  // ---------- stanowisko: stół + perforowana płyta aluminiowa 800×500 mm (jak w CKE), czerwone uchwyty, E-STOP ----------
-  const PX0 = -250, PX1 = 550, PW = 500, TZ = -40, TX = 150;
-  const tableM = new THREE.MeshStandardMaterial({ color: C(0xeceef0), roughness: 0.8 });
+  // napis 3D (sprite) – stała wielkość w mm, zawsze zwrócony do kamery
+  function label3d(text, bg = 'rgba(20,22,26,.82)', fg = '#fff', hmm = 20) {
+    const c = document.createElement('canvas'); const x = c.getContext('2d'); const fs = 64; x.font = `700 ${fs}px Arial,sans-serif`; const w = Math.ceil(x.measureText(text).width) + 40; c.width = w; c.height = fs + 30;
+    x.font = `700 ${fs}px Arial,sans-serif`; x.fillStyle = bg; const r = 18; x.beginPath(); x.moveTo(r, 0); x.arcTo(w, 0, w, c.height, r); x.arcTo(w, c.height, 0, c.height, r); x.arcTo(0, c.height, 0, 0, r); x.arcTo(0, 0, w, 0, r); x.fill();
+    x.fillStyle = fg; x.textBaseline = 'middle'; x.fillText(text, 20, c.height / 2 + 2);
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, toneMapped: false }));
+    sp.scale.set(hmm * w / c.height, hmm, 1); sp.renderOrder = 6; sp.raycast = () => {}; return sp;
+  }
+  // ---------- stanowisko: stół + perforowana płyta 800×500 mm (jak w CKE), czerwone uchwyty, E-STOP ----------
+  const PX0 = -232, PX1 = 568, PW = 500, TZ = -40, TX = 150; // płyta 800×500, oś robota 568 mm od przedniej krawędzi (rysunek CKE)
+  const tableM = new THREE.MeshStandardMaterial({ color: C(0x16181b), roughness: 0.7 });
   const top = new THREE.Mesh(new THREE.BoxGeometry(1500, 1050, 30), tableM); top.position.set(TX, 0, TZ - 15); top.receiveShadow = true; top.castShadow = true; root.add(top);
-  const edgeM = new THREE.MeshStandardMaterial({ color: C(0xb5bac0), roughness: 0.35, metalness: 0.8 });
+  const edgeM = new THREE.MeshStandardMaterial({ color: C(0x2c3036), roughness: 0.4, metalness: 0.7 });
   for (const [x, y, w, d] of [[TX, 535, 1540, 20], [TX, -535, 1540, 20], [TX - 760, 0, 20, 1050], [TX + 760, 0, 20, 1050]]) { const e = mesh(new THREE.BoxGeometry(w, d, 40), edgeM); e.position.set(x, y, TZ - 20); root.add(e); }
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const l = mesh(new THREE.BoxGeometry(40, 40, 740), edgeM); l.position.set(TX + sx * 730, sy * 505, TZ - 400); root.add(l); }
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshStandardMaterial({ color: C(0xdfe2e5), roughness: 0.95 })); floor.position.z = -800; floor.receiveShadow = true; root.add(floor);
   const holeTex = (() => { // perforacja co 25 mm
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
-    const g = x.createLinearGradient(0, 0, 64, 64); g.addColorStop(0, '#d5d9dd'); g.addColorStop(1, '#c4c9ce'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-    x.fillStyle = '#5d636a'; x.beginPath(); x.arc(32, 32, 10, 0, 7); x.fill(); x.fillStyle = '#9aa1a8'; x.beginPath(); x.arc(32, 30, 10, Math.PI * 1.05, Math.PI * 1.95); x.lineWidth = 2; x.strokeStyle = '#eef0f2'; x.stroke();
+    const g = x.createLinearGradient(0, 0, 64, 64); g.addColorStop(0, '#3a3f46'); g.addColorStop(1, '#30353b'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    x.fillStyle = '#0c0d0f'; x.beginPath(); x.arc(32, 32, 9, 0, 7); x.fill(); x.beginPath(); x.arc(32, 31, 9, Math.PI * 1.05, Math.PI * 1.95); x.lineWidth = 1.5; x.strokeStyle = '#5a6068'; x.stroke();
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set((PX1 - PX0) / 25, PW / 25); t.encoding = THREE.sRGBEncoding; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t;
   })();
-  const plateTop = new THREE.MeshStandardMaterial({ map: holeTex, roughness: 0.42, metalness: 0.55 });
+  const plateTop = new THREE.MeshStandardMaterial({ map: holeTex, roughness: 0.55, metalness: 0.15 });
   const plate = mesh(new THREE.BoxGeometry(PX1 - PX0, PW, 12), [edgeM, edgeM, edgeM, edgeM, plateTop, edgeM]); plate.position.set((PX0 + PX1) / 2, 0, -6); root.add(plate);
   for (const x of [PX0 + 30, PX1 - 30]) for (const y of [-PW / 2 + 30, PW / 2 - 30]) { const f = cylZ(16, TZ * -1 - 12, DARKMET, 16, TZ); f.position.set(x, y, 0); root.add(f); }
   const handle = (x, sy) => { const g = new THREE.Group(); for (const dx of [-45, 45]) { const p = mesh(new THREE.BoxGeometry(14, 34, 16), RED); p.position.set(dx, sy * 17, 4); g.add(p); } const b = mesh(new THREE.CylinderGeometry(7, 7, 104, 24), RED); b.rotation.z = Math.PI / 2; b.position.set(0, sy * 32, 6); g.add(b); g.position.set(x, sy * PW / 2, -6); return g; };
-  for (const x of [-120, 420]) for (const sy of [-1, 1]) root.add(handle(x, sy));
+  for (const x of [-100, 440]) for (const sy of [-1, 1]) root.add(handle(x, sy));
   { // żółta skrzynka E-STOP i zasilacz/kontroler obok płyty
     const YEL = new THREE.MeshStandardMaterial({ color: C(0xf2c200), roughness: 0.45 });
-    const es = new THREE.Group(); es.position.set(-170, -390, TZ); root.add(es);
+    const es = new THREE.Group(); es.position.set(-150, -340, TZ); root.add(es);
     es.add(rbox(80, 80, 70, 8, YEL)); es.add(cylZ(20, 8, DARKMET, 20, 70)); es.add(cylZ(26, 14, RED, 22, 78)); es.add(cylZ(22, 4, RED, 10, 92));
-    const ps = new THREE.Group(); ps.position.set(-190, 380, TZ); root.add(ps);
-    ps.add(rbox(170, 110, 62, 6, new THREE.MeshStandardMaterial({ color: C(0x30343a), roughness: 0.6 })));
-    const led = new THREE.Mesh(new THREE.SphereGeometry(4, 12, 8), new THREE.MeshBasicMaterial({ color: 0x35e07a })); led.position.set(60, -56, 45); ps.add(led);
+  }
+  { // wyposażenie stałe płyty wg rysunku 1 CKE: rama, listwy zaciskowe, przekaźniki, PLC, zasilacz
+    const BEIGE = new THREE.MeshStandardMaterial({ color: C(0xc9c09a), roughness: 0.6 });
+    const bar = (x0, x1, y0, y1, h = 22) => { const b = mesh(new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), h), BEIGE); b.position.set((x0 + x1) / 2, (y0 + y1) / 2, h / 2); root.add(b); };
+    bar(131, -208, 145, 115); bar(138, 108, 115, -119); bar(170, -208, -119, -149);
+    const stripes = (base, line) => { const c = document.createElement('canvas'); c.width = 16; c.height = 64; const x = c.getContext('2d'); x.fillStyle = base; x.fillRect(0, 0, 16, 64); x.fillStyle = line; x.fillRect(0, 0, 16, 7); x.fillStyle = '#9aa0a6'; for (const yy of [20, 44]) { x.beginPath(); x.arc(8, yy, 4, 0, 7); x.fill(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; return t; };
+    const strip = (x0, x1, y, base, line, h = 38, w = 50) => { const L = Math.abs(x0 - x1); const tx = stripes(base, line); tx.repeat.set(1, L / 6); tx.rotation = 0; const m = new THREE.MeshStandardMaterial({ map: tx, roughness: 0.6 }); const sm = new THREE.MeshStandardMaterial({ color: C(base), roughness: 0.6 }); const b = mesh(new THREE.BoxGeometry(L, w, h), [sm, sm, sm, sm, new THREE.MeshStandardMaterial({ map: (() => { const t2 = stripes(base, line); t2.repeat.set(L / 6, 1); t2.rotation = Math.PI / 2; t2.center.set(0.5, 0.5); return t2; })(), roughness: 0.6 }), sm]); b.position.set((x0 + x1) / 2, y, h / 2); root.add(b); return b; };
+    // prawa kolumna: X3 (wejścia), X4 (wyjścia), X1 +24 V, X2 GND
+    strip(-33, -80, -191, '#ece5cc', '#8a8470'); strip(-82, -130, -191, '#ece5cc', '#8a8470'); strip(-132, -168, -191, '#e2392f', '#7a1610'); strip(-170, -208, -191, '#2e5fd0', '#10285e');
+    // lewa kolumna: X5, X6, przekaźniki K1–K3, PLC, X1, X2, zasilacz 24 V
+    strip(178, 120, 194, '#ece5cc', '#8a8470'); strip(118, 62, 194, '#ece5cc', '#8a8470');
+    const GRN = new THREE.MeshStandardMaterial({ color: C(0x1f9d4a), roughness: 0.45 }); for (let i = 0; i < 3; i++) { const r = mesh(new THREE.BoxGeometry(13, 46, 52), GRN); r.position.set(54 - i * 15, 194, 26); root.add(r); }
+    const plc = rbox(115, 56, 60, 4, new THREE.MeshStandardMaterial({ color: C(0xa7adb3), roughness: 0.5 })); plc.position.set(-40, 194, 0); root.add(plc);
+    strip(-100, -124, 194, '#e2392f', '#7a1610'); strip(-128, -152, 194, '#2e5fd0', '#10285e');
+    const psu = rbox(48, 70, 45, 3, new THREE.MeshStandardMaterial({ color: C(0x8f969d), roughness: 0.35, metalness: 0.6 })); psu.position.set(-184, 194, 0); root.add(psu);
+    for (const [t, x, y] of [['X3', -56, -191], ['X4', -106, -191], ['X1', -150, -191], ['X2', -189, -191], ['X5', 149, 194], ['X6', 90, 194], ['K1-K3', 39, 194], ['PLC', -40, 194], ['24 V', -184, 194]]) { const sp = label3d(t, 'rgba(20,22,26,.78)', '#fff', 18); sp.position.set(x, y, 78); root.add(sp); }
   }
   const axes = new THREE.AxesHelper(120); axes.position.z = 1; root.add(axes);
 
@@ -734,8 +755,8 @@ function init3d() {
       x.beginPath(); x.moveTo(25 * k, 175 * k); for (let i = 0; i <= 120; i++) x.lineTo((25 + i * 2) * k, (155 + 20 * Math.sin(i / 120 * 4 * Math.PI)) * k); x.stroke(); // sinusoida
       x.fillStyle = '#c8161d'; x.font = `bold ${7 * k}px sans-serif`;
       [[25, 25, '1'], [160, 25, '2'], [240, 25, '3'], [25, 175, '4']].forEach(([px, py, t]) => { x.beginPath(); x.arc(px * k, py * k, 3 * k, 0, 7); x.fill(); x.fillText(t, (px + 4) * k, (py - 4) * k); });
-    } else if (PATTERNS[kind]) { // kartki z zadań CKE: kartka A4 poziomo, układ „u” w prawo, „v” do przodu robota
-      c.width = 840; c.height = 1188; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    } else if (PATTERNS[kind]) { // kartki z zadań CKE: kartka pozioma, układ „u” w prawo, „v” do przodu robota
+      const sh = sheetOf(kind); c.width = sh.V * k; c.height = sh.U * k; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
       x.setTransform(0, k, k, 0, 0, 0); const P = PATTERNS[kind];
       const txt = (u, v, t, size, col = '#1b1e22') => { x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.translate(v * k, u * k); x.rotate(Math.PI / 2); x.fillStyle = col; x.font = `${size * k}px Arial,sans-serif`; x.fillText(t, 0, 0); x.restore(); };
       const line = (pts, w, col) => { x.beginPath(); pts.forEach(([u, v], i) => i ? x.lineTo(u, v) : x.moveTo(u, v)); x.lineWidth = w; x.strokeStyle = col; x.lineJoin = 'round'; x.lineCap = 'round'; x.stroke(); };
@@ -750,20 +771,20 @@ function init3d() {
           const out = []; let span = ((ccw ? a2 - a0 : a0 - a2) + 4 * Math.PI) % (2 * Math.PI); for (let i = 0; i <= 48; i++) { const t = a0 + (ccw ? 1 : -1) * span * i / 48; out.push([ux + r * Math.cos(t), uy + r * Math.sin(t)]); } return out;
         };
         const segs = P.path.map(s => s[0] === 'L' ? s.slice(1).map(pt) : arc(s[1], s[2], s[3]));
-        for (const sg of segs) line(sg, 4.2, '#30343a'); for (const sg of segs) line(sg, 2.6, '#ffffff');
-        P.points.forEach(([n, u, v]) => { x.beginPath(); x.arc(u, v, 1.6, 0, 7); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 0.5; x.strokeStyle = '#30343a'; x.stroke(); txt(u - 9, v + 4, n, 6, '#5a6068'); });
-        txt(8, 200, P.label || '', 5, '#8a9096');
+        for (const sg of segs) line(sg, 0.9, '#111');
+        P.points.forEach(([n, u, v]) => { x.beginPath(); x.arc(u, v, 2.2, 0, 7); x.fillStyle = '#c8161d'; x.fill(); txt(u + 2.5, v + 3, n, 7.5, '#000'); });
+        txt(6, sheetOf(kind).V - 4, P.label || '', 6, '#000');
       }
       for (const fr of P.frames || []) {
         const [ou, ov] = fr.o, s = fr.s; const to = (a, b) => [ou + s * a, ov + s * b];
-        line([to(-8, 0), to(150, 0)], 0.5, '#1b1e22'); line([to(0, -8), to(0, 130)], 0.5, '#1b1e22');
-        line([to(144, 3), to(150, 0), to(144, -3)], 0.5, '#1b1e22'); line([to(-3, 124), to(0, 130), to(3, 124)], 0.5, '#1b1e22');
+        line([to(-8, 0), to(150, 0)], 0.8, '#000'); line([to(0, -8), to(0, 130)], 0.8, '#000');
+        line([to(144, 3), to(150, 0), to(144, -3)], 0.8, '#000'); line([to(-3, 124), to(0, 130), to(3, 124)], 0.8, '#000');
         const [xu, xv] = to(152, -3), [yu, yv] = to(-6, 132), [zu, zv] = to(-7, -8);
-        txt(xu, xv, 'X', 7); txt(yu, yv, 'Y', 7); txt(zu, zv, '0', 6); const [nu, nv] = to(10, -12); txt(nu - (s < 0 ? 70 : 0), nv, fr.name, 4.2);
+        txt(xu, xv, 'X', 8, '#000'); txt(yu, yv, 'Y', 8, '#000'); txt(zu, zv, '0', 7, '#000'); const [nu, nv] = to(10, -12); txt(nu - (s < 0 ? 80 : 0), nv, fr.name, 5.2, '#000');
         for (const f of P.figs.filter(f => f.f === P.frames.indexOf(fr))) {
-          if (f.square) { const [a, b, L] = f.square; line([to(a, b), to(a + L, b), to(a + L, b + L), to(a, b + L), to(a, b)], 0.45, '#1b1e22'); }
-          if (f.circle) { const [cu, cv, r] = f.circle; const c0 = to(cu, cv); x.beginPath(); x.arc(c0[0], c0[1], r, 0, 7); x.lineWidth = 0.45; x.strokeStyle = '#1b1e22'; x.stroke(); }
-          if (f.poly) line([...f.poly, f.poly[0]].map(([a, b]) => to(a, b)), 0.45, '#1b1e22');
+          if (f.square) { const [a, b, L] = f.square; line([to(a, b), to(a + L, b), to(a + L, b + L), to(a, b + L), to(a, b)], 0.7, '#000'); }
+          if (f.circle) { const [cu, cv, r] = f.circle; const c0 = to(cu, cv); x.beginPath(); x.arc(c0[0], c0[1], r, 0, 7); x.lineWidth = 0.7; x.strokeStyle = '#000'; x.stroke(); }
+          if (f.poly) line([...f.poly, f.poly[0]].map(([a, b]) => to(a, b)), 0.7, '#000');
         }
       }
       x.setTransform(1, 0, 0, 1, 0, 0);
@@ -796,27 +817,31 @@ function init3d() {
     } else if (o.type === 'panel') {
       part = mesh(new THREE.BoxGeometry(o.w, o.d, o.h), m); g.add(part); const lamps = {};
       const items = [['S1', 0x1fa64a, 'btn'], ['S2', 0xd42a20, 'btn'], ['H1', 0x23c55e, 'lamp'], ['H2', 0xff3b30, 'lamp'], ['H3', 0x23c55e, 'lamp']];
+      const glows = {};
       items.forEach(([n, col, kind], i) => {
-        const xx = o.w / 2 - 20 - i * (o.w - 40) / 4;
-        const ring = mesh(new THREE.CylinderGeometry(15, 15, 4, 32), new THREE.MeshStandardMaterial({ color: C(0xbfc4c9), metalness: 0.7, roughness: 0.35 })); ring.rotation.x = Math.PI / 2; ring.position.set(xx, 0, o.h / 2 + 2); g.add(ring);
-        const mat = new THREE.MeshStandardMaterial({ color: C(col), roughness: 0.35, emissive: C(col), emissiveIntensity: 0 });
-        const geo = kind === 'btn' ? new THREE.CylinderGeometry(11, 11, 8, 32) : new THREE.SphereGeometry(11, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
-        const e = mesh(geo, mat); if (kind === 'btn') { e.rotation.x = Math.PI / 2; e.position.set(xx, 0, o.h / 2 + 6); } else { e.rotation.x = Math.PI / 2; e.position.set(xx, 0, o.h / 2 + 3); }
-        g.add(e); lamps[n] = mat;
+        const xx = o.w / 2 - 22 - i * (o.w - 44) / 4;
+        const ring = mesh(new THREE.CylinderGeometry(18, 18, 5, 32), new THREE.MeshStandardMaterial({ color: C(0xd8dce0), metalness: 0.6, roughness: 0.3 })); ring.rotation.x = Math.PI / 2; ring.position.set(xx, 0, o.h / 2 + 2.5); g.add(ring);
+        const mat = new THREE.MeshStandardMaterial({ color: C(col), roughness: 0.3, emissive: C(col), emissiveIntensity: 0.08 });
+        const geo = kind === 'btn' ? new THREE.CylinderGeometry(14, 14, 9, 32) : new THREE.SphereGeometry(14, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2);
+        const e = mesh(geo, mat); e.rotation.x = Math.PI / 2; e.position.set(xx, 0, o.h / 2 + (kind === 'btn' ? 7 : 4)); g.add(e); lamps[n] = mat;
+        if (kind === 'lamp') { const gl = new THREE.Mesh(new THREE.SphereGeometry(30, 24, 16), new THREE.MeshBasicMaterial({ color: C(col), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); gl.position.set(xx, 0, o.h / 2 + 8); gl.visible = false; gl.raycast = () => {}; g.add(gl); glows[n] = gl; }
+        const lb = label3d(n, kind === 'btn' ? 'rgba(20,22,26,.85)' : 'rgba(20,22,26,.85)', '#fff', 15); lb.position.set(xx, -o.d / 2 - 14, o.h / 2 + 12); g.add(lb);
       });
-      g.userData.lamps = lamps;
+      g.userData.lamps = lamps; g.userData.glows = glows;
     } else if (o.type === 'board') { // własne płótno kartki – pisak rysuje po nim
       const base = patternTex(o.pattern && PATTERNS[o.pattern] ? o.pattern : 'board').userData.canvas;
       const c = document.createElement('canvas'); c.width = base.width; c.height = base.height; const cx = c.getContext('2d'); cx.drawImage(base, 0, 0);
       const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
       const kx = c.width / o.w, ky = c.height / o.d;
-      inkBoards.set(o, { line(a, b) { cx.beginPath(); cx.moveTo((a[0] + o.w / 2) * kx, (o.d / 2 - a[1]) * ky); cx.lineTo((b[0] + o.w / 2) * kx, (o.d / 2 - b[1]) * ky); cx.strokeStyle = '#123a8c'; cx.lineWidth = 0.8 * kx; cx.lineCap = 'round'; cx.stroke(); tex.needsUpdate = true; }, clear() { cx.drawImage(base, 0, 0); tex.needsUpdate = true; } });
-      const topM = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, color: C(o.color) });
-      part = mesh(new THREE.BoxGeometry(o.w, o.d, o.h), [m, m, m, m, topM, m]); g.add(part);
+      inkBoards.set(o, { line(a, b) { cx.beginPath(); cx.moveTo((a[0] + o.w / 2) * kx, (o.d / 2 - a[1]) * ky); cx.lineTo((b[0] + o.w / 2) * kx, (o.d / 2 - b[1]) * ky); cx.strokeStyle = '#0b3fd1'; cx.lineWidth = 1.1 * kx; cx.lineCap = 'round'; cx.stroke(); tex.needsUpdate = true; }, clear() { cx.drawImage(base, 0, 0); tex.needsUpdate = true; } });
+      const topM = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }); // kartka zawsze jasna i czytelna
+      part = mesh(new THREE.BoxGeometry(o.w, o.d, o.h), [m, m, m, m, topM, m]); part.receiveShadow = false; g.add(part);
     } else if (o.type === 'pallet') {
       const topM = new THREE.MeshStandardMaterial({ map: patternTex(o.type), roughness: 0.8, color: C(o.color) });
       part = mesh(new THREE.BoxGeometry(o.w, o.d, o.h), [m, m, m, m, topM, m]); g.add(part);
     } else { part = mesh(new THREE.BoxGeometry(o.w, o.d, o.h), m); g.add(part); }
+    const LBL = { pallet: 'PALETA', wmag: 'B1 · MAG. DETALU', drop: 'MAG. OPADOWY', toolmag: 'MAG. NARZĘDZI' }[o.type];
+    if (LBL) { const lb = label3d(LBL, 'rgba(15,60,140,.85)', '#fff', 13); lb.position.set(-o.w / 2 - 12, 0, -o.h / 2 + 2); g.add(lb); }
     g.traverse(c => { if (c.isMesh) c.userData.obj = o; });
     const sel = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(o.w + 4, o.d + 4, o.h + 4)), new THREE.LineBasicMaterial({ color: 0xe0393e, depthTest: false, transparent: true }));
     sel.renderOrder = 4; sel.visible = false; sel.raycast = () => {}; g.add(sel); g.userData.sel = sel;
@@ -858,7 +883,7 @@ function init3d() {
   const tgt = new THREE.Vector3(170, 190, 0); let az = 0.8, el = 0.38, dist = 1250;
   const setCam = () => { cam.position.set(tgt.x + dist * Math.cos(el) * Math.sin(az), tgt.y + dist * Math.sin(el), tgt.z + dist * Math.cos(el) * Math.cos(az)); cam.lookAt(tgt); };
   $('v-reset').onclick = () => { tgt.set(170, 190, 0); az = 0.8; el = 0.38; dist = 1250; setCam(); };
-  $('v-top').onclick = () => { tgt.set(220, 0, 0); az = 0; el = 1.55; dist = 1500; setCam(); };
+  $('v-top').onclick = () => { tgt.set(170, 0, 0); az = -Math.PI / 2; el = 1.55; dist = 1450; setCam(); }; // jak rysunek CKE: przód robota do góry
   let showTrail = true;
   $('v-trail').onclick = e => { showTrail = !showTrail; trail.visible = showTrail; e.target.classList.toggle('on', showTrail); };
   $('v-pts').onclick = e => { ptGroup.visible = !ptGroup.visible; e.target.classList.toggle('on', ptGroup.visible); };
@@ -906,8 +931,8 @@ function init3d() {
     if (heldObj) heldObj.m = M.mul(gripFrame(), gripRel);
     for (const g of objRoot.children) {
       const o = g.userData.obj; g.matrix.copy(toM4(o.m)); g.userData.sel.visible = o === selObj;
-      if (g.userData.lamps) for (const [n, mat] of Object.entries(g.userData.lamps)) { const on = n[0] === 'H' ? sim.sig(station.lamps[n]) : (n === 'S1' ? sim.sig(station.S1) : !sim.sig(station.S2)); mat.emissiveIntensity = on ? (n[0] === 'H' ? 1.6 : 0.5) : 0; }
-      if (g.userData.sensor) g.userData.sensor.emissiveIntensity = sim.sig(o.sig || 1011) ? 2 : 0;
+      if (g.userData.lamps) for (const [n, mat] of Object.entries(g.userData.lamps)) { const on = n[0] === 'H' ? sim.sig(station.lamps[n]) : (n === 'S1' ? sim.sig(station.S1) : !sim.sig(station.S2)); mat.emissiveIntensity = on ? (n[0] === 'H' ? 3.2 : 0.9) : 0.08; if (g.userData.glows[n]) g.userData.glows[n].visible = on; }
+      if (g.userData.sensor) g.userData.sensor.emissiveIntensity = sim.sig(o.sig || 1003) ? 3 : 0;
     }
     // ślad pisaka na kartce (koniec narzędzia dotyka kartki)
     if (heldObj && heldObj.type === 'pen') {
@@ -996,14 +1021,14 @@ function stationUI() {
   $('stn').classList.toggle('hide', !has); if (!has) return;
   $('stn-t').textContent = station.task ? 'Zad. ' + station.task : 'Stanowisko';
   const L = station.lamps; $('stn-h1').className = sim.sig(L.H1) ? 'g' : ''; $('stn-h2').className = sim.sig(L.H2) ? 'r' : ''; $('stn-h3').className = sim.sig(L.H3) ? 'g' : '';
-  const wm = objs.find(o => o.type === 'wmag'); $('stn-b1').className = wm && sim.sig(wm.sig || 1011) ? 'o' : '';
+  const wm = objs.find(o => o.type === 'wmag'); $('stn-b1').className = wm && sim.sig(wm.sig || 1003) ? 'o' : '';
 }
 // czujnik pojemnościowy: wykrywa detal leżący w magazynie
 function sensors() {
   for (const w of objs) {
     if (w.type !== 'wmag') continue;
     const occ = objs.some(p => p.grip && p !== heldObj && Math.abs(p.m[3] - w.m[3]) < w.w / 2 && Math.abs(p.m[7] - w.m[7]) < w.d / 2 && p.m[11] - p.h / 2 < w.m[11] + w.h / 2 - 5);
-    const sg = w.sig || 1011; if (sim.sig(sg) !== occ) sim.setSig(sg, occ);
+    const sg = w.sig || 1003; if (sim.sig(sg) !== occ) sim.setSig(sg, occ);
   }
 }
 if (station.task || objs.some(o => o.type === 'panel')) { if (!sim.inp[station.S2]) sim.inp[station.S2] = true; }
@@ -1014,18 +1039,18 @@ function setGripSigs(close, open) { sim.gripSig = close; sim.gripOpenSig = open;
 function loadTaskStation(id) {
   const T = TASKS[id]; if (!T) return;
   sim.abort(); heldObj = null; objs.length = 0; objSeq = 1; selObj = null;
-  for (const [type, x, y, zb, rz, over] of T.scene) { const o2 = { ...over }; if (type === 'board' && o2.pattern) { o2.w = 210; o2.d = 297; } objs.push(makeObj(type, x, y, zb, rz, o2)); }
-  station = { task: id, lamps: { ...T.lamps }, S1: 1009, S2: 1010 }; saveStation();
+  for (const [type, x, y, zb, rz, over] of T.scene) { const o2 = { ...over }; if (type === 'board' && o2.pattern) { const sh = sheetOf(o2.pattern); o2.w = sh.V; o2.d = sh.U; } objs.push(makeObj(type, x, y, zb, rz, o2)); }
+  station = { task: id, lamps: { ...T.lamps }, S1: 1001, S2: 1002 }; saveStation();
   setGripSigs(T.grip.close, T.grip.open);
-  for (let n = 9; n <= 16; n++) sim.out[n] = false;
-  sim.inp[1009] = false; sim.inp[1010] = true; sim.inp[1011] = false;
+  for (let n = 1; n <= 16; n++) sim.out[n] = false;
+  for (let n = 1001; n <= 1008; n++) sim.inp[n] = false; sim.inp[1002] = true;
   if (T.penInGripper) { // pisak w uchwycie już zamontowany w chwytaku
     const pen = makeObj('pen', 0, 0, 0, 0, { name: 'Pisak w uchwycie (w chwytaku)' }); objs.push(pen);
     sim.out[T.grip.open] = false; sim.out[T.grip.close] = true; sim.gripClosed = true;
     heldObj = pen; gripRel = M.Rx(180); pen.m = M.mul(gripFrame(), gripRel);
   } else { sim.out[T.grip.close] = false; sim.out[T.grip.open] = true; sim.gripClosed = false; }
   saveScene(); if (R3) { syncObjMeshes(); window.clearInk && clearInk(); } renderObjPanel(); stationUI();
-  sim.log(`Stanowisko zadania ${id} gotowe. Wejścia: S1=1009, S2=1010 (NC)${id === '110' ? ', B1=1011' : ''}. Wyjścia: H1=${T.lamps.H1}, H2=${T.lamps.H2}, H3=${T.lamps.H3}; chwytak: ${T.grip.open} = otwórz, ${T.grip.close} = zamknij.`, 'sys');
+  sim.log(`Stanowisko zadania ${id} gotowe. Wejścia: S1 = 1001, S2 = 1002 (NC)${id === '110' ? ', B1 = 1003' : ''}. Wyjścia: H1 = ${T.lamps.H1}, H2 = ${T.lamps.H2}, H3 = ${T.lamps.H3}; chwytak: ${T.grip.close} = ON (zamknij), ${T.grip.open} = OFF (otwórz).`, 'sys');
   sim.changed(); renderExam();
 }
 async function loadTaskSolution(id) {
@@ -1049,10 +1074,10 @@ function renderExam() {
   <div class="days">${Object.entries(TASKS).map(([id, t]) => `<button data-ex="${id}" class="${id === examSel ? 'sel' : ''}">Zadanie ${id}<br><small>${t.days.join(', ')}</small></button>`).join('')}</div>
   <div class="card"><b>${esc(T.title)}</b>${T.summary}${lampNote}
    <div class="row"><button class="pri" id="ex-load">Ustaw stanowisko od nowa</button><button id="ex-sol">Wczytaj przykładowe rozwiązanie</button></div>
-   <p class="mut">Stanowisko w symulatorze odwzorowuje rozmieszczenie z rysunków CKE (płyta 500×800, paleta, magazyny, panel S1/S2/H1-H3), ale odległości są dopasowane do zasięgu robota w symulatorze. Przyciski S1 i S2 oraz lampki są na dole widoku 3D.</p></div>
+   <p class="mut">Stanowisko jak na rysunku 1 z arkusza CKE: płyta 500×800 mm, po prawej kolumna S1, S2, H1, H2, H3 i listwy X3/X4, po lewej X5/X6, przekaźniki K1–K3, PLC i zasilacz 24 V. ${examSel === '110' ? 'W zad. 110 rysunek CKE nie jest w skali – odległości do przodu są skrócone o 20 %, żeby wszystko było w zasięgu.' : 'Kartka A4 leży na osi robota, środek 350 mm przed osią JT1 (jak na rysunku).'} S1 i S2 możesz też klikać na dole widoku 3D.</p></div>
   <div class="card"><b>Przypisanie sygnałów (schemat CKE: X3 → wejścia, X4 → wyjścia)</b>
    <table><tr><th></th><th>Sygnał AS</th><th>Opis</th></tr>${ioRows(TASK_IO.in.slice(0, 3))}${ioRows(TASK_IO.out.slice(0, 5))}</table>
-   <p class="mut">Założenie numeracji: IN8…IN15 → 1009…1016, OUT8…OUT15 → 9…16. Chwytak ma zawór 5/2 bistabilny: <code>SIGNAL -13, 12</code> otwiera, <code>SIGNAL -12, 13</code> zamyka (działa też OPENI/CLOSEI).</p></div>
+   <p class="mut">Wg schematu CKE: X3 = wejścia cyfrowe robota 1–8 → <b>1001…1008</b>, X4 = wyjścia cyfrowe robota 1–8 → <b>1…8</b>. Chwytak: <code>SIGNAL -5, 4</code> = chwytak ON (zamknij), <code>SIGNAL -4, 5</code> = chwytak OFF (otwórz); działa też CLOSEI/OPENI.</p></div>
   <div class="card"><b>Kolejność pracy na egzaminie</b><ol>
    <li>Sprawdź E-STOP (zwolniony), <b>RESET</b>. Zgłoś włączenie zasilania i powietrza.</li>
    <li><b>A + HOME</b> na pendancie → zerowanie (włącza MOTOR ON, osie do 0°). Potem <b>HOME</b> (z ENABLE).</li>
@@ -1062,7 +1087,10 @@ function renderExam() {
    <li>Wypełnij tabelę TAK/NIE.</li></ol></div>
   <div class="card"><b>Tabela 1 – sprawdź się</b><table>${T.table.map(([qq, ans, why], i) => `<tr><td>${i + 1}</td><td>${esc(qq)}${q.checked ? `<br><span class="${q.a[i] === ans ? 'ok' : 'bad'}">${q.a[i] === ans ? '✓ dobrze' : '✗ poprawnie: ' + ans}</span> <span class="mut">${esc(why)}</span>` : ''}</td><td><select data-q="${i}"><option value="">–</option><option ${q.a[i] === 'TAK' ? 'selected' : ''}>TAK</option><option ${q.a[i] === 'NIE' ? 'selected' : ''}>NIE</option></select></td></tr>`).join('')}</table>
    <div class="row"><button id="ex-check">Sprawdź odpowiedzi</button><button id="ex-clear">Wyczyść</button></div>
-   <p class="mut">Odpowiedzi dotyczą wzorcowego rozwiązania – jeśli Twój program działa inaczej (np. inna prędkość), odpowiedź może być inna.</p></div>`;
+   <p class="mut">Odpowiedzi dotyczą wzorcowego rozwiązania – jeśli Twój program działa inaczej (np. inna prędkość), odpowiedź może być inna.</p></div>
+  <div class="card"><b>Przykładowy kod (rozwiązanie zadania ${examSel})</b>
+   <p class="mut">Przetestowany w symulatorze. „Wczytaj przykładowe rozwiązanie” wgrywa go razem z punktami do robota.</p>
+   ${(() => { const sol = solution(examSel); return Object.entries(sol.programs).map(([n, src2]) => `<details ${n === sol.prime ? 'open' : ''}><summary>.PROGRAM ${n}()</summary><pre class="code">${esc(src2)}</pre></details>`).join('') + (Object.keys(sol.points).length ? `<details><summary>Punkty (${Object.keys(sol.points).length})</summary><pre class="code">${esc(Object.entries(sol.points).map(([k, v]) => k.padEnd(6) + v.join(', ')).join('\n'))}</pre></details>` : ''); })()}</div>`;
 }
 $('p-exam').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -1081,8 +1109,8 @@ const curTaskKey = () => station.task || 'free';
 function starterProgram(id) {
   const T = TASKS[id], name = id === '110' ? 'zad110' : 'egzamin';
   const src = `; ELM.08 – zadanie ${id}: ${T.title}
-; Polecenie: zakładka Egzamin (po lewej). Sygnały: S1 = 1009, S2 = 1010 (NC), B1 = 1011
-; Lampki: H1 = 9, H2 = 10, H3 = 11. Chwytak: SIGNAL -13, 12 = otwórz, SIGNAL -12, 13 = zamknij
+; Polecenie: zakładka Egzamin (po lewej). Wejścia (X3): S1 = 1001, S2 = 1002 (NC), B1 = 1003
+; Wyjścia (X4): H1 = 1, H2 = 2, H3 = 3. Chwytak: SIGNAL -5, 4 = zamknij (ON), SIGNAL -4, 5 = otwórz (OFF)
 HOME
 ; tu napisz swój program
 HOME

@@ -1,9 +1,8 @@
 // ===================== Simulated controller: state, evaluator, motion, VM =====================
 const isPose = v => v && v.T === true, isJoint = v => v && v.J === true;
 const TRUE = -1;
-// pozycja wyłączenia napędów (złożony, jak na rysunkach z manuala) i położenia czujników zerowania (szacunkowe)
+// pozycja wyzerowana = pozycja wyłączenia napędów: robot złożony (jak na rysunkach z manuala astorino)
 const POWER_OFF_POS = [0, -60, 155, 0, 0, 0];
-const ZERO_SENSOR = [-60, -75, 166, -45, -40, -90];
 class Sim {
   constructor() {
     this.j = POWER_OFF_POS.slice(); // po włączeniu robot stoi złożony w pozycji wyłączenia napędów
@@ -91,17 +90,15 @@ class Sim {
     if (!this.motor) { this.motor = true; this.log('Motor power ON.', 'sys'); }
     if (this.run) { this.run = null; }
     this.zeroed = false; this.jog = null; this.motion = null;
-    if (instant) { this.j = [0, 0, 0, 0, 0, 0]; this.zeroed = true; this.log('Zeroing completed.', 'sys'); this.changed(); return; }
-    // domyślna procedura z manuala astorino (Appendix 1): JT1…JT6 po kolei, każda oś najpierw do czujnika, potem do 0°
-    const seq = []; let cur = this.j.slice();
-    for (let i = 0; i < 6; i++) { const a = cur.slice(); a[i] = ZERO_SENSOR[i]; const b = a.slice(); b[i] = 0; seq.push(a, b); cur = b; }
-    this.zeroing = { seq, k: 0 };
-    this.log('Zeroing ... (JT1 → JT6: sensor → 0°)', 'sys'); this.changed();
+    if (instant) { this.j = this.powerOffPos.slice(); this.zeroed = true; this.log('Zeroing completed.', 'sys'); this.changed(); return; }
+    // zerowanie: robot zjeżdża do pozycji wyzerowanej = złożonej (pozycja wyłączenia napędów), wszystkie osie naraz
+    this.zeroing = { seq: [this.powerOffPos.slice()], k: 0 };
+    this.log('Zeroing ...', 'sys'); this.changed();
   }
   stepZeroing() {
     const z = this.zeroing;
     if (z.k >= z.seq.length) { this.zeroing = null; this.zeroed = true; this.log('Zeroing completed.', 'sys'); this.changed(); return; }
-    const t = z.seq[z.k++]; const T = Math.max(0.3, ...t.map((v, i) => Math.abs(v - this.j[i]) / Math.min(VMAX[i], 40)));
+    const t = z.seq[z.k++]; const T = Math.max(0.3, ...t.map((v, i) => Math.abs(v - this.j[i]) / VMAX[i]));
     this.motion = this.makeMotion([this.j.slice(), t], T, { a: 100, d: 100 });
   }
 

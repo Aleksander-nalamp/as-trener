@@ -52,16 +52,18 @@ tests/browser_smoke.py    opcjonalny test w Playwright
   podmieniaj je w `ERR` (core.js), gdy użytkownik dostarczy prawdziwe komunikaty.
 - Zmienne: jedna przestrzeń nazw `sim.vars` (małe litery). Punkty transformacyjne `{T:true,m}`,
   złączowe `#nazwa` → `{J:true,j}`, teksty `$nazwa`. TRUE = -1 (jak w AS).
-- Zerowanie (enkodery inkrementalne): `sim.zero()` włącza MOTOR ON i – jak w manualu astorino 09.2025, Appendix 1 –
-  zeruje JT1 → JT6 po kolei (każda oś: do czujnika `ZERO_SENSOR`, potem 0°), robot kończy pionowo. Start i MOTOR OFF:
-  pozycja wyłączenia `POWER_OFF_POS` (złożony; MOTOR OFF po zerowaniu najpierw tam jedzie). Kąty czujników i
-  pozycji wyłączenia są szacunkowe (z rysunków). MOTOR OFF i E-STOP kasują zerowanie. Pendant: **A + HOME**; Control: Zeroing; terminal: ZZERO, MZH.
+- Zerowanie (enkodery inkrementalne): `sim.zero()` włącza MOTOR ON i w ~3,5 s zjeżdża do pozycji wyzerowanej =
+  złożonej `POWER_OFF_POS` (tak chce użytkownik – tak wygląda na jego stanowisku). MOTOR OFF po zerowaniu najpierw
+  jedzie do tej pozycji. MOTOR OFF i E-STOP kasują zerowanie. Pendant: **A + HOME**; Control: Zeroing; terminal: ZZERO, MZH.
 - Teach pendant naśladuje prawdziwy (biała obudowa, kluczyk TEACH/REPEAT, ENABLE z boku, klawisz A = ALT:
   A+HOME zerowanie, REC/A+INS/A+DEL/POS MOD edytują program z pendanta i od razu robią Upload).
 - Chwytak: `sim.gripSig` = zamknij; `sim.gripOpenSig` > 0 = zawór 5/2 bistabilny z osobnym sygnałem „otwórz”
-  (zadania CKE: 12 = otwórz, 13 = zamknij). Obiekt w chwytaku liczony od kołnierza + 55 mm (nie od aktywnego TOOL).
-- Zadania CKE (zakładka Egzamin): S1 = 1009, S2 = 1010 (NC), B1 = 1011; H1 = 9, H2 = 10, H3 = 11 (założenie:
-  X3 = IN8..15 → 1009..1016, X4 = OUT8..15 → 9..16). W zad. 111 H1/H2 są celowo zamienione (przycisk „Napraw”).
+  (zadania CKE: 4 = zamknij, 5 = otwórz). Obiekt w chwytaku liczony od kołnierza + 55 mm (nie od aktywnego TOOL).
+- Zadania CKE (zakładka Egzamin), wg schematu CKE (X3 = wejścia robota 1–8, X4 = wyjścia 1–8): S1 = 1001,
+  S2 = 1002 (NC), B1 = 1003; H1 = 1, H2 = 2, H3 = 3; chwytak ON (zamknij) = 4, OFF (otwórz) = 5.
+  W zad. 111 H1/H2 są celowo zamienione (przycisk „Napraw”). Rozmieszczenie wg rysunku 1 z arkuszy CKE
+  (pliki: cke.gov.pl …/Zbor_zadan_jawnych/elm_08_110.pdf, _111, _112): płyta 500×800, oś robota 568 mm od
+  przedniej krawędzi, kartka A4 350 mm przed osią; w 110 odległości do przodu ×0,8 (rysunek nie w skali).
   Pisak (obiekt `pen`) rysuje po kartce (`board`), gdy jego koniec dotyka kartki. Czujnik B1 = obiekt `wmag`.
 - Programy muszą być „wysłane” (Upload) zanim się je uruchomi – tak jak na prawdziwym robocie.
 - Każde zadanie (110/111/112/wolne) ma własny zestaw: programy, punkty, scena, stanowisko (`astrener.ws.v1`,

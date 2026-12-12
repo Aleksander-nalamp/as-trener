@@ -1,61 +1,70 @@
 // ===================== Zadania egzaminacyjne CKE ELM.08 (110, 111, 112) =====================
-// Stanowisko w symulatorze odwzorowuje rysunki z arkuszy CKE (rozmieszczenie elementów na płycie 500×800 mm),
-// ale odległości są dopasowane do zasięgu robota w symulatorze. Współrzędne w mm, układ robota: X do przodu, Y w lewo.
-// Numeracja sygnałów (założenie): listwa X3:1..8 = wejścia robota IN8..IN15 → sygnały 1009..1016,
-// listwa X4:1..8 = wyjścia robota OUT8..OUT15 → sygnały 9..16 (kontroler: IN0..IN7 = 1001..1008, OUT0..OUT7 = 1..8).
+// Stanowisko odwzorowuje rysunek 1 z arkuszy CKE: płyta 500×800 mm, robot na osi płyty 568 mm od przedniej krawędzi,
+// po prawej kolumna S1 S2 H1 H2 H3 + listwy X3/X4/X1/X2, po lewej X5/X6, przekaźniki K1–K3, PLC, zasilacz 24 V.
+// Zad. 111/112 (rysunek w skali): kartka A4 poziomo na osi robota, środek 350 mm przed osią JT1.
+// Zad. 110: rozmieszczenie jak na rysunku CKE (paleta z lewej, plansza w środku, magazyn narzędzi i opadowy z prawej);
+// odległości „do przodu” skrócone o 20 %, bo rysunek 110 nie jest w skali i przednie elementy byłyby poza zasięgiem.
+// Sygnały wg schematu CKE (rysunek 2): listwa X3 = wejścia cyfrowe robota 1–8 → 1001…1008,
+// listwa X4 = wyjścia cyfrowe robota 1–8 → 1…8 (astorino ma 8 wejść i 8 wyjść).
 const TASK_IO = {
   in: [
-    ['S1', 1009, 'X3:1 · przycisk sterowniczy NO (zielony)'],
-    ['S2', 1010, 'X3:2 · przycisk sterowniczy NC (czerwony) – normalnie ON'],
-    ['B1', 1011, 'X3:3 · czujnik pojemnościowy (magazyn detalu obrabianego)'],
-    ['B2', 1012, 'X3:4 · czujnik pojemnościowy'],
-    ['B3', 1013, 'X3:5 · czujnik optyczny'],
-    ['B4', 1014, 'X3:6 · czujnik optyczny'],
-    ['B5', 1015, 'X3:7 · czujnik indukcyjny'],
-    ['K3', 1016, 'X3:8 · przekaźnik K3'],
+    ['S1', 1001, 'X3:1 · przycisk sterowniczy NO (zielony)'],
+    ['S2', 1002, 'X3:2 · przycisk sterowniczy NC (czerwony) – normalnie ON'],
+    ['B1', 1003, 'X3:3 · czujnik pojemnościowy (magazyn detalu obrabianego)'],
+    ['B2', 1004, 'X3:4 · czujnik pojemnościowy'],
+    ['B3', 1005, 'X3:5 · czujnik optyczny'],
+    ['B4', 1006, 'X3:6 · czujnik optyczny'],
+    ['B5', 1007, 'X3:7 · czujnik indukcyjny'],
+    ['K3', 1008, 'X3:8 · przekaźnik K3'],
   ],
   out: [
-    ['H1', 9, 'X4:1 · lampka zielona'],
-    ['H2', 10, 'X4:2 · lampka czerwona'],
-    ['H3', 11, 'X4:3 · lampka zielona'],
-    ['Y1', 12, 'X4:4 · chwytak ON – otwórz (zawór 5/2 bistabilny)'],
-    ['Y2', 13, 'X4:5 · chwytak OFF – zamknij'],
-    ['M+', 14, 'X4:6 · przenośnik START/STOP'],
-    ['M↔', 15, 'X4:7 · przenośnik PRAWO/LEWO'],
-    ['—', 16, 'X4:8 · rezerwa'],
+    ['H1', 1, 'X4:1 · lampka zielona'],
+    ['H2', 2, 'X4:2 · lampka czerwona'],
+    ['H3', 3, 'X4:3 · lampka zielona'],
+    ['Y+', 4, 'X4:4 · chwytak ON – zamknij (gniazdo M8 chwytaka)'],
+    ['Y−', 5, 'X4:5 · chwytak OFF – otwórz'],
+    ['K1', 6, 'X4:6 · przenośnik START/STOP'],
+    ['K2', 7, 'X4:7 · przenośnik PRAWO/LEWO'],
+    ['—', 8, 'X4:8 · rezerwa'],
   ],
 };
-// Kartka A4 leży poziomo przed robotem, środek w (330, 0). Współrzędne „na kartce” (u w prawo, v w górę,
-// tak jak patrzy robot) → układ robota: X = 225 + v, Y = 148.5 − u.
-const PAPER = { x: 330, y: 0, top: 3 };
-const paper2w = (u, v) => [PAPER.x - 105 + v, PAPER.y + 148.5 - u];
+// Kartka: wymiary U×V (u w prawo, v do przodu robota, tak jak patrzy robot), środek (x, y) w układzie robota.
+const SHEETS = {
+  a4: { U: 297, V: 210, x: 350, y: 0 },
+  p110: { U: 240, V: 155, x: 380, y: -15 },
+};
+const PAPER = { x: 350, y: 0, top: 3 };
+const sheetOf = pat => (PATTERNS[pat] && PATTERNS[pat].sheet) || SHEETS.a4;
+const paper2w = (u, v, sh = SHEETS.a4) => [sh.x - sh.V / 2 + v, sh.y + sh.U / 2 - u];
 const r1 = v => Math.round(v * 10) / 10;
 // Plansza nr 2 z zadania 110 (punkty P1..P12 w mm, P12 = (0,0))
 const P110 = [[0, 61], [41.4, 146.7], [73.2, 99.8], [87.7, 128], [114.2, 86.8], [128, 116.3], [166.3, 60.7], [196.6, 30.4], [135.5, 30.4], [114.2, 51.6], [93, 30.4], [0, 0]];
-const P110_ORG = [50, 30]; // położenie P12 na kartce
+const P110_ORG = [21, 4]; // położenie P12 na planszy
 const PEN_TOOL = 'TRANS(0,0,95)'; // pisak trzymany w połowie: koniec pisaka 40 mm pod TCP chwytaka (55 mm)
+// stałe elementy stanowiska wspólne dla 110/111/112 (panel z przyciskami i lampkami)
+const PANEL = ['panel', 70, -191, 0, 0, { name: 'S1 S2 H1 H2 H3' }];
 
 const TASKS = {
   '110': {
     title: 'Zadanie 110 – paleta, magazyny, czujnik B1 i tor na planszy',
     days: ['16.01 (dzień 1)', '19.01 (dzień 4)'],
-    summary: `<p>Robot zaczyna w <b>HOME</b>, przenosi <b>2 detale</b> z palety do <b>magazynu opadowego</b>, a <b>trzeci</b> do <b>magazynu detalu obrabianego</b> z czujnikiem <b>B1</b>. Po wykryciu detalu (instrukcja warunkowa <code>IF SIG(1011)</code>) zapalają się <b>H1 i H3</b>.</p>
+    summary: `<p>Robot zaczyna w <b>HOME</b>, przenosi <b>2 detale</b> z palety do <b>magazynu opadowego</b>, a <b>trzeci</b> do <b>magazynu detalu obrabianego</b> z czujnikiem <b>B1</b>. Po wykryciu detalu (instrukcja warunkowa <code>IF SIG(1003)</code>) zapalają się <b>H1 i H3</b>.</p>
 <p>Potem robot pobiera <b>narzędzie</b> z magazynu, przenosi je nad <b>planszę</b> (koniec narzędzia max 1 cm nad planszą) i jedzie po punktach <b>P1→P7</b>. W <b>P7</b> zapala <b>H2</b> i czeka na <b>S1</b>; po S1 gasną <b>H1 i H3</b>. Dalej <b>P7→P12</b> (łuki P7-P8-P9 i P9-P10-P11), odkłada narzędzie i wraca do <b>HOME</b>.</p>
 <p>Wymagane: ruch złączowy (JMOVE), liniowy (LMOVE) i kołowy (C1MOVE/C2MOVE), programowe otwieranie/zamykanie chwytaka. Test w CHECK przy 10 %, automat min. <b>20 %</b>.</p>`,
-    grip: { close: 13, open: 12 },
-    lamps: { H1: 9, H2: 10, H3: 11 },
+    grip: { close: 4, open: 5 },
+    lamps: { H1: 1, H2: 2, H3: 3 },
     board: 'p110',
     scene: [
-      ['pallet', 160, 195, 0, 0, { name: 'Paleta (model 7)' }],
-      ['cube', 190, 225, 2, 0, { name: 'Detal 1' }],
-      ['cube', 130, 225, 2, 0, { name: 'Detal 2' }],
-      ['cube', 130, 165, 2, 0, { name: 'Detal 3' }],
-      ['wmag', 55, 200, 0, 0, { name: 'Magazyn detalu + B1 (model 20)', sig: 1011 }],
-      ['drop', 60, -200, 0, 0, { name: 'Magazyn opadowy (model 12)' }],
-      ['toolmag', 180, -190, 0, 0, { name: 'Magazyn narzędzi (model 19)' }],
-      ['pen', 180, -190, 3, 0, { name: 'Narzędzie (model 17)' }],
-      ['board', PAPER.x, PAPER.y, 0, 0, { name: 'Plansza nr 2', pattern: 'p110' }],
-      ['panel', -120, -205, 0, 0, { name: 'Przyciski S1 S2 · lampki H1 H2 H3' }],
+      ['pallet', 385, 185, 0, 0, { name: 'Paleta' }],
+      ['cube', 404, 209, 2, 0, { name: 'Detal 1' }],
+      ['cube', 366, 209, 2, 0, { name: 'Detal 2' }],
+      ['cube', 366, 161, 2, 0, { name: 'Detal 3' }],
+      ['wmag', 318, 160, 0, 0, { name: 'Magazyn detalu obrabianego + B1', sig: 1003 }],
+      ['drop', 287, -199, 0, 0, { name: 'Magazyn opadowy' }],
+      ['toolmag', 392, -200, 0, 0, { name: 'Magazyn narzędzi' }],
+      ['pen', 371, -200, 3, 0, { name: 'Narzędzie', color: '#e0393e' }],
+      ['board', SHEETS.p110.x, SHEETS.p110.y, 0, 0, { name: 'Plansza nr 2', pattern: 'p110' }],
+      PANEL,
     ],
     table: [
       ['Robot użyty w zadaniu posiada tylko trzy stopnie swobody.', 'NIE', 'astorino ma 6 osi (6 stopni swobody).'],
@@ -71,13 +80,13 @@ const TASKS = {
     summary: `<p>Program <b>EGZAMIN</b> z komentarzami. Start i koniec w <b>HOME</b>. Cykl rusza przyciskiem <b>S1</b> i działa w pętli.</p>
 <p>Robot rysuje w <b>układzie użytkownika nr 1</b>: <b>kwadrat 80×80</b> (narożnik w (10,10)) i <b>okrąg Ø50</b> w środku kwadratu (środek (50,50)). Podczas kwadratu świeci <b>H1</b>, podczas okręgu <b>H2</b>. Między figurami pisak w górę o <b>20 mm</b>. Każda figura bez odrywania pisaka.</p>
 <p>Rysowanie <b>30 mm/s</b>, ruchy PTP <b>15 %</b>. Użyj funkcji odsunięcia (SHIFT / APPRO / DEPART). Najpierw test <b>5 mm nad kartką</b> (w rozwiązaniu zmienna <code>h = 5</code>), potem rysowanie (<code>h = 0</code>).</p>
-<p class="warn">Uwaga: w tym zadaniu na stanowisku <b>zamieniono podłączenie lampek H1 i H2</b> (H1 na X4:2, H2 na X4:1) – to celowa usterka do wykrycia. W symulatorze możesz ją „naprawić” przyciskiem poniżej.</p>`,
-    grip: { close: 13, open: 12 },
-    lamps: { H1: 10, H2: 9, H3: 11 }, lampsFixed: { H1: 9, H2: 10, H3: 11 },
+<p class="warn">Uwaga: w tym zadaniu na stanowisku <b>zamieniono podłączenie lampek H1 i H2</b> (H1 na X4:2 = OUT 2, H2 na X4:1 = OUT 1) – to celowa usterka do wykrycia. W symulatorze możesz ją „naprawić” przyciskiem poniżej.</p>`,
+    grip: { close: 4, open: 5 },
+    lamps: { H1: 2, H2: 1, H3: 3 }, lampsFixed: { H1: 1, H2: 2, H3: 3 },
     board: 'p111', penInGripper: true,
     scene: [
-      ['board', PAPER.x, PAPER.y, 0, 0, { name: 'Kartka – wzór 111', pattern: 'p111' }],
-      ['panel', -120, -205, 0, 0, { name: 'Przyciski S1 S2 · lampki H1 H2 H3' }],
+      ['board', SHEETS.a4.x, SHEETS.a4.y, 0, 0, { name: 'Kartka – wzór 111', pattern: 'p111' }],
+      PANEL,
     ],
     table: [
       ['Czy robot na stanowisku egzaminacyjnym jest robotem o kinematyce SCARA?', 'NIE', 'astorino to robot przegubowy (antropomorficzny) 6-osiowy.'],
@@ -95,12 +104,12 @@ const TASKS = {
     summary: `<p>Program <b>EGZAMIN</b> z komentarzami. Start i koniec w <b>HOME</b>, cykl uruchamia <b>S1</b>, praca w pętli.</p>
 <p>Robot rysuje <b>trójkąt równoboczny (bok 50) wpisany w okrąg Ø70</b> (środek (50,50)) najpierw w <b>układzie użytkownika nr 1</b>, wraca do HOME, czeka <b>2 s</b> i rysuje to samo w <b>układzie użytkownika nr 2</b> (początek w prawym górnym rogu kartki, oś X w lewo, oś Y w dół). Przy rysunku w układzie 1 świeci <b>H1</b>, w układzie 2 – <b>H2</b>.</p>
 <p>Między figurami pisak w górę o <b>20 mm</b>, rysowanie <b>30 mm/s</b>, PTP <b>20 %</b>, co najmniej jedna funkcja odsunięcia (SHIFT…). Test 5 mm nad kartką (<code>h = 5</code>), potem <code>h = 0</code>. Dokładność ±2 mm.</p>`,
-    grip: { close: 13, open: 12 },
-    lamps: { H1: 9, H2: 10, H3: 11 },
+    grip: { close: 4, open: 5 },
+    lamps: { H1: 1, H2: 2, H3: 3 },
     board: 'p112', penInGripper: true,
     scene: [
-      ['board', PAPER.x, PAPER.y, 0, 0, { name: 'Kartka – wzór 112', pattern: 'p112' }],
-      ['panel', -120, -205, 0, 0, { name: 'Przyciski S1 S2 · lampki H1 H2 H3' }],
+      ['board', SHEETS.a4.x, SHEETS.a4.y, 0, 0, { name: 'Kartka – wzór 112', pattern: 'p112' }],
+      PANEL,
     ],
     table: [
       ['Czy robot na stanowisku egzaminacyjnym jest robotem o kinematyce DELTA?', 'NIE', 'astorino to robot przegubowy 6-osiowy.'],
@@ -116,7 +125,7 @@ const TASKS = {
 
 // ---------- wzory na kartkach (u, v w mm na kartce A4 poziomo, 297×210) ----------
 const PATTERNS = {
-  p110: { label: 'PLANSZA NR 2', points: P110.map(([x, y], i) => ['P' + (i + 1), P110_ORG[0] + x, P110_ORG[1] + y]),
+  p110: { sheet: SHEETS.p110, label: 'PLANSZA NR 2', points: P110.map(([x, y], i) => ['P' + (i + 1), P110_ORG[0] + x, P110_ORG[1] + y]),
     path: [['L', 1, 2, 3, 4, 5, 6, 7], ['C', 7, 8, 9], ['C', 9, 10, 11], ['L', 11, 12, 1]] },
   p111: { frames: [{ o: [30, 25], s: 1, name: 'UKŁAD UŻYTKOWNIKA NR 1' }], figs: [{ f: 0, square: [10, 10, 80] }, { f: 0, circle: [50, 50, 25] }] },
   p112: { frames: [{ o: [25, 20], s: 1, name: 'UKŁAD UŻYTKOWNIKA NR 1' }, { o: [272, 190], s: -1, name: 'UKŁAD UŻYTKOWNIKA NR 2' }],
@@ -129,16 +138,16 @@ function frameTrans(fr) { const [x, y] = paper2w(fr.o[0], fr.o[1]); return [r1(x
 function solution(id) {
   const P = (x, y, z) => [r1(x), r1(y), r1(z), 0, 180, 0];
   if (id === '110') {
-    const pts = { d1: P(190, 225, 14.5), d2: P(130, 225, 14.5), d3: P(130, 165, 14.5), opad: P(60, -200, 110), mag: P(55, 200, 16), nrz: P(180, -190, 43) };
-    PATTERNS.p110.points.forEach(([n, u, v]) => { const [x, y] = paper2w(u, v); pts[n.toLowerCase()] = P(x, y, PAPER.top + 5); });
+    const pts = { d1: P(404, 209, 14.5), d2: P(366, 209, 14.5), d3: P(366, 161, 14.5), opad: P(287, -199, 110), mag: P(318, 160, 16), nrz: P(371, -200, 43) };
+    PATTERNS.p110.points.forEach(([n, u, v]) => { const [x, y] = paper2w(u, v, SHEETS.p110); pts[n.toLowerCase()] = P(x, y, PAPER.top + 5); });
     return { prime: 'zad110', points: pts, programs: {
       zad110: `; ELM.08 110 – przykładowe rozwiązanie (symulator AS Trener)
-; Wejścia: S1 = 1009, B1 = 1011   Wyjścia: H1 = 9, H2 = 10, H3 = 11
-; Chwytak (zawór 5/2): 12 = otwórz (Y1), 13 = zamknij (Y2)
+; Wejścia: S1 = 1001 (X3:1), B1 = 1003 (X3:3)   Wyjścia: H1 = 1, H2 = 2, H3 = 3 (X4:1-3)
+; Chwytak: 4 = chwytak ON – zamknij (X4:4), 5 = chwytak OFF – otwórz (X4:5)
 ; Punkty: d1..d3 detale na palecie, opad = nad magazynem opadowym,
 ;         mag = magazyn detalu z B1, nrz = narzędzie w magazynie, p1..p12 = plansza
 SPEED 20 ALWAYS           ; automat: min. 20 % prędkości maksymalnej
-SIGNAL -9, -10, -11
+SIGNAL -1, -2, -3
 TOOL 1
 CALL otworz
 HOME
@@ -170,8 +179,8 @@ FOR i = 1 TO 3
 END
 ; czujnik B1 sprawdzany instrukcją warunkową
 TWAIT 0.5
-IF SIG(1011) THEN
-  SIGNAL 9, 11            ; H1 i H3 ON
+IF SIG(1003) THEN
+  SIGNAL 1, 3             ; H1 i H3 ON
 ELSE
   PRINT "B1 nie wykryl detalu!"
   HALT
@@ -190,9 +199,9 @@ LMOVE p4
 LMOVE p5
 LMOVE p6
 LMOVE p7
-SIGNAL 10                 ; H2 ON w P7
-SWAIT 1009                ; czekaj na S1
-SIGNAL -9, -11            ; H1 i H3 OFF
+SIGNAL 2                  ; H2 ON w P7
+SWAIT 1001                ; czekaj na S1
+SIGNAL -1, -3             ; H1 i H3 OFF
 C1MOVE p8                 ; łuk P7-P8-P9
 C2MOVE p9
 C1MOVE p10                ; łuk P9-P10-P11
@@ -205,11 +214,11 @@ JAPPRO nrz, 60            ; odłożenie narzędzia
 LMOVE nrz
 CALL otworz
 LDEPART 60
-SIGNAL -10
+SIGNAL -2
 HOME
 `,
-      otworz: `; chwytak: otwórz (Y1 = 12)\nSIGNAL -13, 12\nTWAIT 0.4\n`,
-      zamknij: `; chwytak: zamknij (Y2 = 13)\nSIGNAL -12, 13\nTWAIT 0.4\n`,
+      otworz: `; chwytak OFF – otwórz (X4:5)\nSIGNAL -4, 5\nTWAIT 0.4\n`,
+      zamknij: `; chwytak ON – zamknij (X4:4)\nSIGNAL -5, 4\nTWAIT 0.4\n`,
     } };
   }
   if (id === '111') {
@@ -217,21 +226,21 @@ HOME
     return { prime: 'egzamin', points: {}, programs: {
       egzamin: `; ELM.08 111 – program EGZAMIN (przykładowe rozwiązanie, symulator AS Trener)
 ; Kwadrat 80x80 i okrąg Ø50 w układzie użytkownika nr 1.
-; S1 = 1009, H1 = 9 (X4:1), H2 = 10 (X4:2)
+; S1 = 1001 (X3:1), H1 = 1 (X4:1), H2 = 2 (X4:2)
 h = 5                       ; 5 = test 5 mm nad kartką, 0 = rysowanie
 POINT uk0 = TRANS(${u.join(',')})   ; układ użytkownika nr 1 (początek na kartce)
 POINT uk1 = SHIFT(uk0 BY 0, 0, h)   ; funkcja odsunięcia SHIFT
 POINT dol = TRANS(0,0,0,0,180,0)    ; pisak pionowo w dół
 TOOL ${PEN_TOOL}         ; TCP = koniec pisaka
 SPEED 15 ALWAYS             ; PTP 15 %
-SIGNAL -9, -10
+SIGNAL -1, -2
 HOME
 WHILE TRUE DO
-  SWAIT 1009                ; start cyklu przyciskiem S1
+  SWAIT 1001                ; start cyklu przyciskiem S1
   ; ---------- kwadrat (H1) ----------
   SPEED 15 ALWAYS
   JAPPRO uk1 + TRANS(10,10,0) + dol, 20
-  SIGNAL 9
+  SIGNAL 1                  ; H1 – kwadrat
   SPEED 30 MM/S ALWAYS      ; rysowanie 30 mm/s
   LMOVE uk1 + TRANS(10,10,0) + dol
   LMOVE uk1 + TRANS(90,10,0) + dol
@@ -239,11 +248,11 @@ WHILE TRUE DO
   LMOVE uk1 + TRANS(10,90,0) + dol
   LMOVE uk1 + TRANS(10,10,0) + dol
   LDEPART 20                ; pisak 20 mm w górę
-  SIGNAL -9
+  SIGNAL -1
   ; ---------- okrąg Ø50 (H2) ----------
   SPEED 15 ALWAYS
   JAPPRO uk1 + TRANS(25,50,0) + dol, 20
-  SIGNAL 10
+  SIGNAL 2                  ; H2 – okrąg
   SPEED 30 MM/S ALWAYS
   LMOVE uk1 + TRANS(25,50,0) + dol
   C1MOVE uk1 + TRANS(50,75,0) + dol
@@ -251,7 +260,7 @@ WHILE TRUE DO
   C1MOVE uk1 + TRANS(50,25,0) + dol
   C2MOVE uk1 + TRANS(25,50,0) + dol
   LDEPART 20
-  SIGNAL -10
+  SIGNAL -2
   SPEED 15 ALWAYS
   HOME                      ; koniec cyklu w HOME
 END
@@ -263,26 +272,26 @@ END
     return { prime: 'egzamin', points: {}, programs: {
       egzamin: `; ELM.08 112 – program EGZAMIN (przykładowe rozwiązanie, symulator AS Trener)
 ; Trójkąt w okręgu Ø70 w układzie użytkownika nr 1 (H1), potem nr 2 (H2).
-; S1 = 1009, H1 = 9, H2 = 10
+; S1 = 1001 (X3:1), H1 = 1 (X4:1), H2 = 2 (X4:2)
 h = 5                       ; 5 = test 5 mm nad kartką, 0 = rysowanie
 POINT uk1 = SHIFT(TRANS(${a.join(',')}) BY 0, 0, h)   ; układ użytkownika nr 1
 POINT uk2 = SHIFT(TRANS(${b.join(',')}) BY 0, 0, h)    ; układ użytkownika nr 2 (X w lewo, Y w dół)
 TOOL ${PEN_TOOL}         ; TCP = koniec pisaka
 SPEED 20 ALWAYS             ; PTP 20 %
-SIGNAL -9, -10
+SIGNAL -1, -2
 HOME
 WHILE TRUE DO
-  SWAIT 1009                ; start cyklu przyciskiem S1
-  SIGNAL 9                  ; H1 – rysunek w układzie 1
+  SWAIT 1001                ; start cyklu przyciskiem S1
+  SIGNAL 1                  ; H1 – rysunek w układzie 1
   POINT uf = uk1
   CALL figury
-  SIGNAL -9
+  SIGNAL -1
   HOME
   TWAIT 2                   ; odczekaj 2 s
-  SIGNAL 10                 ; H2 – rysunek w układzie 2
+  SIGNAL 2                  ; H2 – rysunek w układzie 2
   POINT uf = uk2
   CALL figury
-  SIGNAL -10
+  SIGNAL -2
   HOME
 END
 `,
@@ -312,4 +321,4 @@ RETURN
   }
   return null;
 }
-if (typeof module !== 'undefined') module.exports = { TASKS, TASK_IO, PATTERNS, PAPER, paper2w, solution, frameTrans };
+if (typeof module !== 'undefined') module.exports = { TASKS, TASK_IO, PATTERNS, PAPER, SHEETS, sheetOf, paper2w, solution, frameTrans };

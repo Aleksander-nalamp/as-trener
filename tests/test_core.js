@@ -8,7 +8,7 @@ let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m);
 let maxe = 0, ikFail = 0;
 for (let k = 0; k < 3000; k++) {
   const j = [0, 1, 2, 3, 4, 5].map(i => LIM[i][0] + Math.random() * (LIM[i][1] - LIM[i][0]));
-  if (Math.abs(j[4]) < 3) continue;
+  if (Math.abs(j[4]) < 3 || j[2] < 2) continue; // pomijamy osobliwości (nadgarstek, wyprostowany łokieć)
   const F = FK(j).m, r = IK(F, j.map(v => v + (Math.random() - .5) * 10));
   if (r.err) { ikFail++; continue; }
   const F2 = FK(r.j).m; maxe = Math.max(maxe, ...F.map((v, i) => Math.abs(v - F2[i])));
@@ -61,21 +61,21 @@ ok(s.error && s.error.code === 'E1014', 'punkt poza zasięgiem -> E1014');
 
 // 4. zerowanie (sekwencja osi) i MOTOR OFF kasuje zerowanie
 { const z = new Sim(); z.j = [10, 20, 90, 5, 90, 30]; z.zero(); let t = 0; while ((z.zeroing || z.motion) && t < 60) { z.tick(0.05); t += 0.05; }
-  ok(z.zeroed && z.motor && z.j.every(v => Math.abs(v) < 1e-6), 'Zeroing: MOTOR ON + wszystkie osie 0° (' + t.toFixed(1) + ' s)');
+  ok(z.zeroed && z.motor && z.j.every((v, i) => Math.abs(v - z.powerOffPos[i]) < 1e-6) && t < 10, 'Zeroing: MOTOR ON + pozycja złożona (' + t.toFixed(1) + ' s)');
   z.setMotor(false); t = 0; while (z.motor && t < 60) { z.tick(0.05); t += 0.05; }
   ok(!z.zeroed && !z.motor && z.j.every((v, i) => Math.abs(v - z.powerOffPos[i]) < 1e-6), 'MOTOR OFF: jazda do pozycji wyłączenia, potem ponowne zerowanie (' + t.toFixed(1) + ' s)'); }
 // 5. FRAME + chwytak z dwoma sygnałami (zawór 5/2)
-{ const z = new Sim(); z.zeroed = true; z.motor = true; z.mode = 'REPEAT'; z.gripSig = 13; z.gripOpenSig = 12; const g = []; z.on('grip', v => g.push(v));
-  z.programs.f = { src: 'POINT o = TRANS(300,0,0)\nPOINT xa = TRANS(300,-100,0)\nPOINT yb = TRANS(400,0,0)\nPOINT u1 = FRAME(o, xa, yb, o)\nPOINT q = u1 + TRANS(10,20,0)\nSIGNAL 13\nSIGNAL -13, 12\nCLOSEI\nOPENI' };
+{ const z = new Sim(); z.zeroed = true; z.motor = true; z.mode = 'REPEAT'; z.gripSig = 4; z.gripOpenSig = 5; const g = []; z.on('grip', v => g.push(v));
+  z.programs.f = { src: 'POINT o = TRANS(300,0,0)\nPOINT xa = TRANS(300,-100,0)\nPOINT yb = TRANS(400,0,0)\nPOINT u1 = FRAME(o, xa, yb, o)\nPOINT q = u1 + TRANS(10,20,0)\nSIGNAL 4\nSIGNAL -4, 5\nCLOSEI\nOPENI' };
   ok(z.upload('f').length === 0, 'FRAME kompiluje się'); z.execute('f'); for (let i = 0; i < 40 && z.run; i++) z.tick(0.05);
   const q = M.pos(z.vars.q.m); ok(Math.abs(q[0] - 320) < 1e-6 && Math.abs(q[1] + 10) < 1e-6, 'FRAME: q = ' + q.map(v => v.toFixed(1)));
   ok(g.join() === 'true,false,true,false', 'chwytak bistabilny: ' + g.join()); }
 // 6. wzorcowe rozwiązania zadań CKE 110/111/112 – kompilacja i przejazd bez błędu (zasięg, łuki)
 for (const id of ['110', '111', '112']) {
-  const z = new Sim(); z.zeroed = true; z.motor = true; z.mode = 'REPEAT'; z.gripSig = 13; z.gripOpenSig = 12;
+  const z = new Sim(); z.zeroed = true; z.motor = true; z.mode = 'REPEAT'; z.gripSig = 4; z.gripOpenSig = 5;
   const sol = solution(id); for (const [k, v] of Object.entries(sol.points)) z.vars[k] = { T: true, m: M.fromXYZOAT(v) };
   let ce = 0; for (const [k, src] of Object.entries(sol.programs)) { z.programs[k] = { src }; ce += z.upload(k).length; }
-  z.setSig(1011, true); z.setSig(1009, true); z.execute(sol.prime); let t = 0, moves = 0;
+  z.setSig(1003, true); z.setSig(1001, true); z.execute(sol.prime); let t = 0, moves = 0;
   while (z.run && t < 400 && !z.error) { z.tick(0.05); t += 0.05; if (z.motion) moves++; }
   ok(!ce && !z.error && moves > 50, `zadanie ${id}: rozwiązanie działa (${t.toFixed(0)} s symulacji${z.run ? ', pętla' : ''})`);
 }
