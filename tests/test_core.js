@@ -79,4 +79,16 @@ for (const id of ['110', '111', '112']) {
   while (z.run && t < 400 && !z.error) { z.tick(0.05); t += 0.05; if (z.motion) moves++; }
   ok(!ce && !z.error && moves > 50, `zadanie ${id}: rozwiązanie działa (${t.toFixed(0)} s symulacji${z.run ? ', pętla' : ''})`);
 }
+// 7. POINT/OAT – kopiuje tylko orientację
+{ const z = new Sim(); z.zeroed = true; z.motor = true; z.mode = 'REPEAT'; z.vars.a = { T: true, m: M.fromXYZOAT([100, 20, 30, 0, 0, 0]) }; z.vars.b = { T: true, m: M.fromXYZOAT([5, 6, 7, 10, 170, 20]) };
+  z.programs.o = { src: 'POINT/OAT a = b\n' }; z.upload('o'); z.execute('o'); for (let i = 0; i < 10 && z.run; i++) z.tick(0.05);
+  const v = M.toXYZOAT(z.vars.a.m).map(x => Math.round(x)); ok(v.join() === '100,20,30,10,170,20', 'POINT/OAT: ' + v.join()); }
+// 8. zadanie 111 – kod rysuje kwadrat w miejscu z kartki (kw3 = układ + (90,90))
+{ const z = new Sim(); z.zeroed = true; z.motor = true; z.mode = 'REPEAT'; const sol = solution('111');
+  for (const [k, v] of Object.entries(sol.points)) z.vars[k] = { T: true, m: M.fromXYZOAT(v) };
+  z.programs.egzamin = { src: sol.programs.egzamin }; z.upload('egzamin'); z.execute('egzamin');
+  for (let i = 0; i < 400 && !z.vars.kw3; i++) z.tick(0.05); for (let i = 0; i < 40 && !z.vars.okrag4 ; i++) z.tick(0.05);
+  for (let i = 0; i < 20; i++) z.tick(0.05);
+  const k3 = M.toXYZOAT(z.vars.kw3.m), p0 = M.pos(z.vars.p0.m);
+  ok(Math.abs(k3[0] - (p0[0] + 90)) < 0.01 && Math.abs(k3[1] - (p0[1] - 90)) < 0.01 && Math.abs(k3[2] - p0[2]) < 0.01 && Math.abs(Math.abs(k3[4]) - 180) < 0.01, 'zad. 111: kw3 = ' + k3.map(x => x.toFixed(1))); }
 process.exit(fails ? 1 : 0);

@@ -222,47 +222,94 @@ HOME
     } };
   }
   if (id === '111') {
-    const u = frameTrans(PATTERNS.p111.frames[0]);
-    return { prime: 'egzamin', points: {}, programs: {
-      egzamin: `; ELM.08 111 – program EGZAMIN (przykładowe rozwiązanie, symulator AS Trener)
-; Kwadrat 80x80 i okrąg Ø50 w układzie użytkownika nr 1.
-; S1 = 1001 (X3:1), H1 = 1 (X4:1), H2 = 2 (X4:2)
-h = 5                       ; 5 = test 5 mm nad kartką, 0 = rysowanie
-POINT uk0 = TRANS(${u.join(',')})   ; układ użytkownika nr 1 (początek na kartce)
-POINT uk1 = SHIFT(uk0 BY 0, 0, h)   ; funkcja odsunięcia SHIFT
-POINT dol = TRANS(0,0,0,0,180,0)    ; pisak pionowo w dół
-TOOL ${PEN_TOOL}         ; TCP = koniec pisaka
-SPEED 15 ALWAYS             ; PTP 15 %
-SIGNAL -1, -2
+    // punkty uczone na kartce: P0 = początek układu, P1 = na osi X, P2 = na osi Y (pół milimetra nad kartką),
+    // P3 = wysoko nad środkiem kartki (niżej niż HOME)
+    const [o, ax, ay] = [[30, 25], [130, 25], [30, 125]].map(([u, v]) => paper2w(u, v));
+    const z = PAPER.top + 0.5;
+    return { prime: 'egzamin', points: { p0: P(o[0], o[1], z), p1: P(ax[0], ax[1], z), p2: P(ay[0], ay[1], z), p3: P(PAPER.x, PAPER.y, 150) }, programs: {
+      egzamin: `; ==========================================================
+; ELM.08 zadanie 111 - program EGZAMIN
+; Kwadrat 80x80 i okrag fi 50 w ukladzie uzytkownika nr 1
+; ----------------------------------------------------------
+; Punkty uczone:
+;   P0 - poczatek ukladu na kartce (0,0), tuz nad kartka
+;   P1 - punkt na osi X ukladu (dalej od P0)
+;   P2 - punkt na osi Y ukladu (na wprost)
+;   P3 - nad srodkiem kartki, nizej niz HOME
+; Sygnaly (schemat CKE): S1 = 1001 (X3:1)
+;   H1 = 1 (X4:1), H2 = 2 (X4:2)  [3 i 4 to H3 i chwytak]
+; ==========================================================
+
+; ---------- ustawienia ----------
+TOOL ${PEN_TOOL}       ; TCP = koniec pisaka
+PODNIESIENIE = 0                 ; 0 = rysowanie, 5 = test 5 mm nad kartka
+S1 = 1001                        ; przycisk start
+H1 = 1                           ; lampka - kwadrat
+H2 = 2                           ; lampka - okrag
+
+; ---------- uklad uzytkownika nr 1 ----------
+POINT poczatek = FRAME(p0, p1, p2, p0)
+
+; ---------- punkty kwadratu 80x80 ----------
+POINT kw1 = poczatek + TRANS(10, 10, PODNIESIENIE, 0, 0, 0)
+POINT kw2 = poczatek + TRANS(10, 90, PODNIESIENIE, 0, 0, 0)
+POINT kw3 = poczatek + TRANS(90, 90, PODNIESIENIE, 0, 0, 0)
+POINT kw4 = poczatek + TRANS(90, 10, PODNIESIENIE, 0, 0, 0)
+
+; ---------- punkty okregu (srodek 50,50, r = 25) ----------
+POINT okrag1 = poczatek + TRANS(25, 50, PODNIESIENIE, 0, 0, 0)
+POINT okrag2 = poczatek + TRANS(50, 75, PODNIESIENIE, 0, 0, 0)
+POINT okrag3 = poczatek + TRANS(75, 50, PODNIESIENIE, 0, 0, 0)
+POINT okrag4 = poczatek + TRANS(50, 25, PODNIESIENIE, 0, 0, 0)
+
+; ---------- orientacja pisaka jak w P1 ----------
+POINT/OAT kw1 = p1
+POINT/OAT kw2 = p1
+POINT/OAT kw3 = p1
+POINT/OAT kw4 = p1
+POINT/OAT okrag1 = p1
+POINT/OAT okrag2 = p1
+POINT/OAT okrag3 = p1
+POINT/OAT okrag4 = p1
+
+; ---------- start ----------
+SIGNAL -H1, -H2                  ; lampki zgaszone
+SPEED 30 MM/S ALWAYS             ; rysowanie 30 mm/s
+SPEED 15                         ; PTP 15 %
 HOME
-WHILE TRUE DO
-  SWAIT 1001                ; start cyklu przyciskiem S1
+
+WHILE TRUE DO                    ; petla bez konca
+  SWAIT S1                       ; czekaj na przycisk S1
+
+  SPEED 15
+  JMOVE p3                       ; nad srodek kartki
+
   ; ---------- kwadrat (H1) ----------
-  SPEED 15 ALWAYS
-  JAPPRO uk1 + TRANS(10,10,0) + dol, 20
-  SIGNAL 1                  ; H1 – kwadrat
-  SPEED 30 MM/S ALWAYS      ; rysowanie 30 mm/s
-  LMOVE uk1 + TRANS(10,10,0) + dol
-  LMOVE uk1 + TRANS(90,10,0) + dol
-  LMOVE uk1 + TRANS(90,90,0) + dol
-  LMOVE uk1 + TRANS(10,90,0) + dol
-  LMOVE uk1 + TRANS(10,10,0) + dol
-  LDEPART 20                ; pisak 20 mm w górę
-  SIGNAL -1
-  ; ---------- okrąg Ø50 (H2) ----------
-  SPEED 15 ALWAYS
-  JAPPRO uk1 + TRANS(25,50,0) + dol, 20
-  SIGNAL 2                  ; H2 – okrąg
-  SPEED 30 MM/S ALWAYS
-  LMOVE uk1 + TRANS(25,50,0) + dol
-  C1MOVE uk1 + TRANS(50,75,0) + dol
-  C2MOVE uk1 + TRANS(75,50,0) + dol
-  C1MOVE uk1 + TRANS(50,25,0) + dol
-  C2MOVE uk1 + TRANS(25,50,0) + dol
-  LDEPART 20
-  SIGNAL -2
-  SPEED 15 ALWAYS
-  HOME                      ; koniec cyklu w HOME
+  SPEED 15
+  LMOVE SHIFT(kw1 BY 0, 0, 20)   ; 20 mm nad pierwszym rogiem
+  SIGNAL H1
+  LMOVE kw1
+  LMOVE kw2
+  LMOVE kw3
+  LMOVE kw4
+  LMOVE kw1
+  SIGNAL -H1
+  LMOVE SHIFT(kw1 BY 0, 0, 20)   ; pisak 20 mm w gore
+
+  ; ---------- okrag (H2) ----------
+  SPEED 15
+  LMOVE SHIFT(okrag1 BY 0, 0, 20)
+  SIGNAL H2
+  LMOVE okrag1
+  C1MOVE okrag2
+  C2MOVE okrag3
+  C1MOVE okrag4
+  C2MOVE okrag1
+  SIGNAL -H2
+  LMOVE SHIFT(okrag1 BY 0, 0, 20)
+
+  SPEED 15
+  HOME                           ; koniec cyklu w HOME, potem znowu SWAIT S1
 END
 `,
     } };

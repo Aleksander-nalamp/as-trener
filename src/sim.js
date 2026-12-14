@@ -482,7 +482,13 @@ class Sim {
       case 'caseinit': f.slots[ins.slot] = this.ev(ins.e); return;
       case 'casetest': { const x = f.slots[ins.slot]; if (!ins.a.some(e => this.ev(e) === x)) f.pc = ins.to; return; }
       case 'assign': this.assign(ins.target, this.ev(ins.e)); return;
-      case 'point': { let v = this.ev(ins.e); if (ins.target.name.startsWith('#')) { if (isPose(v)) { const k = this.ikTcp(v.m); if (k.err) throw k.err; v = { J: true, j: k.j }; } } else if (isJoint(v)) v = { T: true, m: this.tcp(v.j) }; if (!isPose(v) && !isJoint(v)) throw ERR.type('pose expected'); this.assign(ins.target, v); return; }
+      case 'point': { let v = this.ev(ins.e); if (ins.target.name.startsWith('#')) { if (isPose(v)) { const k = this.ikTcp(v.m); if (k.err) throw k.err; v = { J: true, j: k.j }; } } else if (isJoint(v)) v = { T: true, m: this.tcp(v.j) }; if (!isPose(v) && !isJoint(v)) throw ERR.type('pose expected');
+        if (ins.q && /^[XYZOAT]+$/.test(ins.q) && !ins.target.name.startsWith('#')) { // POINT/OAT a = b: z b tylko podane składowe
+          const old = this.vars[ins.target.name]; if (!old || !isPose(old)) throw ERR.undef(ins.target.name);
+          const o = M.toXYZOAT(old.m), n = M.toXYZOAT(this.pose(v)); 'XYZOAT'.split('').forEach((c, i) => { if (ins.q.includes(c)) o[i] = n[i]; });
+          v = { T: true, m: M.fromXYZOAT(o) };
+        }
+        this.assign(ins.target, v); return; }
       case 'here': { const k = this.key(ins.target); this.vars[k] = k.startsWith('#') ? { J: true, j: this.j.slice() } : { T: true, m: this.tcp() }; this.emit('vars'); return; }
       case 'decompose': { const v = this.ev(ins.e); const vals = isJoint(v) ? v.j : M.toXYZOAT(this.pose(v)); const base = ins.target.idx ? Math.round(this.num(this.ev(ins.target.idx))) : 0; vals.forEach((x, i) => { this.vars[ins.target.name + '[' + (base + i) + ']'] = x; }); this.emit('vars'); return; }
       case 'print': { this.log(ins.a.map(e => { if (e.k === 'fmt') return ''; const v = this.ev(e); if (typeof v === 'number') return Number.isInteger(v) ? String(v) : v.toFixed(3); if (isPose(v)) return M.toXYZOAT(v.m).map(x => x.toFixed(3)).join(', '); if (isJoint(v)) return v.j.map(x => x.toFixed(3)).join(', '); return String(v); }).join(''), 'out'); return; }

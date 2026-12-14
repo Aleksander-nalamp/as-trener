@@ -1097,7 +1097,7 @@ $('p-exam').addEventListener('click', e => {
   if (b.dataset.ex) switchTask(b.dataset.ex);
   else if (b.id === 'ex-load') loadTaskStation(examSel);
   else if (b.id === 'ex-sol') loadTaskSolution(examSel);
-  else if (b.id === 'ex-fix') { station.lamps = { ...TASKS[examSel].lampsFixed }; saveStation(); sim.log('Okablowanie lampek naprawione: H1 = 9 (X4:1), H2 = 10 (X4:2).', 'sys'); renderExam(); }
+  else if (b.id === 'ex-fix') { station.lamps = { ...TASKS[examSel].lampsFixed }; saveStation(); sim.log('Okablowanie lampek naprawione: H1 = 1 (X4:1), H2 = 2 (X4:2).', 'sys'); renderExam(); }
   else if (b.id === 'ex-check') { quiz[examSel].checked = true; renderExam(); }
   else if (b.id === 'ex-clear') { quiz[examSel] = { a: {}, checked: false }; renderExam(); }
 });

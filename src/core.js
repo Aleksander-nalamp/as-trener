@@ -300,8 +300,8 @@ function parseStmt(line) {
     case 'PAUSE': return S({ op: 'pause' });
     case 'BREAK': case 'CP': return { op: 'nop' };
     case 'POINT': {
-      if (ts.isOp('/')) { ts.next(); ts.next(); }
-      const t = pVarRef(ts); ts.op('='); return S({ op: 'point', target: t, e: pExpr(ts) });
+      let q = null; if (ts.isOp('/')) { ts.next(); q = ts.next().u; } // POINT/X, /Y, /Z, /O, /A, /T, /OAT – tylko wybrane składowe
+      const t = pVarRef(ts); ts.op('='); return S({ op: 'point', target: t, e: pExpr(ts), q });
     }
     case 'HERE': return S({ op: 'here', target: pVarRef(ts) });
     case 'DECOMPOSE': { const t = pVarRef(ts); ts.op('='); return S({ op: 'decompose', target: t, e: pExpr(ts) }); }
