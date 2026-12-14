@@ -1,0 +1,15 @@
+AS Trener – symulator robota astorino (nieoficjalny, do nauki na egzamin ELM.08)
+Nie jest produktem firmy Kawasaki ani astorino.
+
+JAK URUCHOMIĆ NA WINDOWS (10 / 11, 64-bit)
+
+1. Kliknij plik AS-Trener-Windows.zip prawym przyciskiem → „Wyodrębnij wszystko…” → „Wyodrębnij”.
+   Nie uruchamiaj programu z wnętrza zipa – najpierw rozpakuj.
+2. W rozpakowanym folderze uruchom „AS Trener.exe”.
+3. Jeśli pojawi się niebieskie okno „System Windows ochronił ten komputer” (program nie ma płatnego
+   certyfikatu), kliknij „Więcej informacji” → „Uruchom mimo to”.
+4. Skrót na pulpicie: prawy przycisk na „AS Trener.exe” → „Pokaż więcej opcji” → „Wyślij do” →
+   „Pulpit (utwórz skrót)”.
+
+Nie usuwaj innych plików z folderu – program ich potrzebuje.
+Twoje programy, punkty i ustawienia zapisują się na tym komputerze automatycznie.

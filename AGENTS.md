@@ -37,7 +37,9 @@ tests/browser_smoke.py    opcjonalny test w Playwright
 - Testy: `node tests/test_core.js` (muszą przechodzić po każdej zmianie w core.js/sim.js).
 - Po zmianie czegokolwiek w `src/` zawsze przebuduj `dist/index.html`.
 - Aplikacja: `cd app && npm install` (raz), `npm start` (podgląd w oknie), `npm run pack` →
-  `release/AS-Trener-darwin-arm64.zip`, `-darwin-x64.zip`, `-win32-x64.zip` (bez podpisu cyfrowego).
+  `release/AS-Trener-Mac-Apple-Silicon.zip`, `AS-Trener-Mac-Intel.zip`, `AS-Trener-Windows.zip` + instrukcja
+  „JAK URUCHOMIĆ.txt” w każdym (teksty: app/assets/JAK-URUCHOMIC-*.txt). Mac: `sign.js` podpisuje ad-hoc –
+  bez tego po pobraniu macOS pisze „aplikacja jest uszkodzona”. Płatnego podpisu Apple/Windows nie ma.
 
 ## Kluczowe założenia
 

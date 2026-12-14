@@ -1,0 +1,19 @@
+AS Trener – symulator robota astorino (nieoficjalny, do nauki na egzamin ELM.08)
+Nie jest produktem firmy Kawasaki ani astorino.
+
+JAK URUCHOMIĆ NA MACU
+
+Która wersja?
+  • Mac z procesorem Apple (M1, M2, M3, M4 …) → AS-Trener-Mac-Apple-Silicon.zip
+  • starszy Mac z procesorem Intel            → AS-Trener-Mac-Intel.zip
+  Sprawdzisz to tak:  (jabłko w lewym górnym rogu) → Ten Mac → „Układ” albo „Procesor”.
+
+1. Rozpakuj plik .zip (dwuklik).
+2. Przeciągnij „AS Trener” do folderu Aplikacje (Programy).
+3. Pierwsze uruchomienie – aplikacja nie ma płatnego podpisu Apple, więc macOS ją zablokuje:
+   a) Kliknij dwukrotnie „AS Trener”. Pojawi się komunikat, że Apple nie może jej sprawdzić → kliknij „Gotowe”.
+   b) Otwórz Ustawienia systemowe → Prywatność i ochrona. Przewiń na dół – zobaczysz
+      „Program AS Trener został zablokowany…” → kliknij „Otwórz mimo to” i potwierdź hasłem.
+   c) Kliknij „Otwórz”. Od teraz aplikacja uruchamia się normalnie.
+
+Twoje programy, punkty i ustawienia zapisują się na tym komputerze automatycznie.

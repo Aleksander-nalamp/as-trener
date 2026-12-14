@@ -5,9 +5,10 @@ odtworzony program astorino, po prawej robot 3D i teach pendant.
 
 ## Uruchomienie
 
-- **Aplikacja**: rozpakuj `release/AS-Trener-darwin-arm64.zip` (Mac z Apple M), `-darwin-x64.zip` (starszy Mac
-  z Intelem) albo `-win32-x64.zip` (Windows) i uruchom `AS Trener`. Aplikacja nie ma podpisu cyfrowego:
-  na Macu za pierwszym razem kliknij prawym przyciskiem → Otwórz; na Windows „Więcej informacji” → „Uruchom mimo to”.
+- **Aplikacja**: rozpakuj `release/AS-Trener-Mac-Apple-Silicon.zip` (Mac z Apple M1–M4), `AS-Trener-Mac-Intel.zip`
+  (starszy Mac z Intelem) albo `AS-Trener-Windows.zip` (Windows 10/11) i uruchom `AS Trener`. W każdym zipie jest
+  plik „JAK URUCHOMIĆ.txt”. Aplikacja nie ma płatnego podpisu: na Macu za pierwszym razem Ustawienia systemowe →
+  Prywatność i ochrona → „Otwórz mimo to”; na Windows „Więcej informacji” → „Uruchom mimo to”.
 - **Jeden plik**: `release/AS-Trener.html` (albo `dist/index.html`) – otwórz w Chrome/Edge/Safari. Działa bez internetu.
 
 ## Praca nad kodem
