@@ -51,6 +51,8 @@ tests/browser_smoke.py    opcjonalny test w Playwright
   commit + `git push` → `gh release create vX.Y.Z release/AS-Trener-Windows.zip release/AS-Trener-Mac-Apple-Silicon.zip
   release/AS-Trener-Mac-Intel.zip release/AS-Trener.html --title "AS Trener X.Y" --notes "…"`.
   Podnieś też `version` w `app/package.json`. Nazwy plików paczek muszą zostać takie same.
+- Instrukcja instalacji: źródło `docs/instrukcja.html` (A4, do druku) → PDF `docs/AS-Trener-instrukcja-instalacji.pdf`
+  (Chrome headless `--print-to-pdf --no-pdf-header-footer`), też jako plik w wydaniu na GitHubie. QR: `docs/qr.svg`.
 
 ## Kluczowe założenia
 

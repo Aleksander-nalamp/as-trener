@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AS Trener – jak pobrać i zainstalować</title>
+<link rel="icon" href="icon.svg">
+<style>
+@page{size:A4;margin:14mm 15mm 14mm}
+:root{--ink:#16191d;--mut:#5b6470;--ln:#dfe3e8;--acc:#e0393e;--soft:#f5f6f8;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;color:var(--ink);font:10.5pt/1.5 var(--sans);background:#fff}
+.page{max-width:180mm;margin:0 auto}
+@media screen{body{background:#e9ecef;padding:24px 12px}.page{background:#fff;padding:16mm 15mm;box-shadow:0 4px 24px rgba(0,0,0,.12);border-radius:6px}}
+h1{font-size:23pt;line-height:1.1;margin:0 0 4px}
+h2{font-size:15pt;margin:0 0 8px;display:flex;align-items:center;gap:10px}
+h2 .tag{font-size:9pt;font-weight:600;color:#fff;background:var(--acc);border-radius:4px;padding:2px 8px}
+h3{font-size:11pt;margin:14px 0 4px}
+p{margin:6px 0}
+.mut{color:var(--mut)}
+.small{font-size:9pt}
+.brk{break-before:page}
+.top{display:flex;gap:16px;align-items:flex-start;border-bottom:3px solid var(--acc);padding-bottom:12px;margin-bottom:14px}
+.top .t{flex:1}
+.top img.logo{width:50px;height:50px;border-radius:10px}
+.link{display:flex;gap:16px;align-items:center;background:var(--soft);border:1px solid var(--ln);border-radius:10px;padding:12px 16px;margin:12px 0 16px}
+.link img{width:30mm;height:30mm;flex:none}
+.link b.url{font-size:13pt;color:var(--acc);word-break:break-all}
+table{border-collapse:collapse;width:100%;margin:6px 0 10px}
+th,td{border:1px solid var(--ln);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--soft);font-weight:600}
+td b{white-space:nowrap}
+.shot{width:100%;border-radius:8px;border:1px solid #222;display:block;margin:6px 0}
+ol.steps{list-style:none;counter-reset:s;padding:0;margin:8px 0}
+ol.steps>li{counter-increment:s;position:relative;padding:0 0 10px 38px;break-inside:avoid}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:-1px;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:10.5pt}
+ol.steps>li>b:first-child{display:block;font-size:11pt}
+.k{display:inline-block;border:1px solid #c5cbd2;border-bottom-width:2px;border-radius:4px;padding:0 5px;font-weight:600;background:#fff;font-size:9.5pt;white-space:nowrap}
+.box{border:1px solid var(--ln);border-radius:10px;padding:10px 14px;margin:10px 0;break-inside:avoid}
+.box.warn{border-color:#f0c36d;background:#fff8e8}
+.box.ok{border-color:#9ad3ae;background:#eefaf2}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+/* poglądowe okna systemowe */
+.mock{border-radius:8px;padding:12px 14px;margin:8px 0;font-size:9pt;line-height:1.4;break-inside:avoid;position:relative}
+.mock .cap{font-size:8pt;color:var(--mut);margin-top:4px}
+.win{background:#0f5fae;color:#fff}
+.win .tt{font-size:13pt;font-weight:300;margin-bottom:6px}
+.win .lnk{text-decoration:underline}
+.win .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+.win .btns span{border:2px solid #fff;padding:3px 12px}
+.ctx{background:#fff;border:1px solid #c9ced4;box-shadow:0 3px 10px rgba(0,0,0,.12);width:62%;padding:4px 0}
+.ctx div{padding:3px 12px}
+.ctx div.hl{background:#dbe9fb;font-weight:600}
+.mac{background:#ecedf0;border:1px solid #cfd2d7;color:#1d1d1f}
+.mac .tt{font-weight:700;margin-bottom:4px}
+.mac .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+.mac .btns span{white-space:nowrap;background:#fff;border:1px solid #c7c9ce;border-radius:6px;padding:2px 12px}
+.mac .btns span.def{background:#0a6cf5;color:#fff;border-color:#0a6cf5}
+.ring{outline:3px solid var(--acc);outline-offset:2px;border-radius:5px;position:relative}
+.ring::after{content:attr(data-n);position:absolute;top:-12px;right:-12px;width:18px;height:18px;border-radius:50%;background:var(--acc);color:#fff;font:700 9pt/18px var(--sans);text-align:center;text-decoration:none}
+.foot{margin-top:16px;border-top:1px solid var(--ln);padding-top:8px;font-size:8.5pt;color:var(--mut)}
+code{white-space:nowrap;font:9pt ui-monospace,Menlo,Consolas,monospace;background:var(--soft);border:1px solid var(--ln);border-radius:4px;padding:1px 4px}
+</style>
+</head>
+<body>
+<div class="page">
+
+<div class="top">
+ <img class="logo" src="icon.svg" alt="">
+ <div class="t">
+  <h1>AS Trener – jak pobrać i zainstalować</h1>
+  <div class="mut">Symulator robota astorino do nauki języka Kawasaki AS i na egzamin ELM.08. Instrukcja dla Windows, Maca i przeglądarki.</div>
+ </div>
+</div>
+
+<div class="link">
+ <img src="qr.svg" alt="Kod QR do strony pobierania">
+ <div>
+  <div class="mut small">Strona pobierania (zeskanuj kod telefonem albo wpisz adres w przeglądarce):</div>
+  <b class="url">aleksander-nalamp.github.io/as-trener</b>
+  <p class="small">Na stronie są przyciski pobierania dla każdego systemu i wersja, która działa od razu w przeglądarce. Program jest bezpłatny.</p>
+ </div>
+</div>
+
+<h2>Krok 0: jaki masz komputer?</h2>
+<table>
+ <tr><th style="width:27%">Komputer</th><th style="width:38%">Jak to sprawdzić</th><th>Co pobrać</th></tr>
+ <tr><td><b>Windows 10 / 11</b></td><td>Pasek zadań z przyciskiem Start (logo Windows) na dole ekranu.</td><td>Przycisk <b>Windows 10 / 11</b><br><span class="mut small">plik AS-Trener-Windows.zip, ok. 160 MB</span></td></tr>
+ <tr><td><b>Mac z procesorem Apple</b><br><span class="small mut">M1, M2, M3, M4 …</span></td><td>Jabłko w lewym górnym rogu → <b>Ten Mac</b>. Przy „Układ” jest napisane <b>Apple M…</b></td><td>Przycisk <b>Mac z procesorem Apple</b><br><span class="mut small">AS-Trener-Mac-Apple-Silicon.zip, ok. 120 MB</span></td></tr>
+ <tr><td><b>Mac z procesorem Intel</b><br><span class="small mut">starsze Maki, ok. do 2020 r.</span></td><td>Jabłko → <b>Ten Mac</b>. Przy „Procesor” jest napisane <b>Intel</b>.</td><td>Przycisk <b>Mac z procesorem Intel</b><br><span class="mut small">AS-Trener-Mac-Intel.zip, ok. 130 MB</span></td></tr>
+ <tr><td><b>Inny</b><br><span class="small mut">Chromebook, Linux, tablet, telefon, komputer szkolny bez uprawnień</span></td><td>–</td><td><b>Uruchom w przeglądarce</b> – bez instalacji (strona 4)</td></tr>
+</table>
+<p class="small mut">Wymagania: Windows 10 lub 11 (64-bit) · macOS 13 Ventura lub nowszy · około 400 MB wolnego miejsca. Na Macu z macOS starszym niż 13 użyj wersji w przeglądarce.</p>
+
+<h3>Tak wyglądają przyciski na stronie pobierania</h3>
+<img class="shot" src="instrukcja-pobierz.jpg" alt="Przyciski pobierania: Windows 10/11, Mac z procesorem Apple, Mac z procesorem Intel, Uruchom w przeglądarce, Pobierz jeden plik HTML">
+<p class="small mut">Kliknij przycisk swojego komputera. Plik zapisze się w folderze <b>Pobrane</b>. Strona sama podświetla przycisk, który pasuje do komputera, na którym ją otworzyłeś.</p>
+
+<!-- ===================== WINDOWS ===================== -->
+<div class="brk"></div>
+<h2>Windows 10 / 11 <span class="tag">ok. 5 minut</span></h2>
+
+<ol class="steps">
+ <li><b>Pobierz plik</b>Na stronie pobierania kliknij <b>Windows 10 / 11</b>. Plik <code>AS-Trener-Windows.zip</code> zapisze się w folderze <b>Pobrane</b>.
+  <div class="box warn small">Jeśli przeglądarka napisze, że plik „nie jest często pobierany”: w Edge kliknij <span class="k">…</span> → <span class="k">Zachowaj</span> → <span class="k">Pokaż więcej</span> → <span class="k">Zachowaj mimo to</span>; w Chrome kliknij <span class="k">Zachowaj</span>.</div></li>
+ <li><b>Rozpakuj zip</b>Otwórz folder <b>Pobrane</b>, kliknij plik prawym przyciskiem myszy i wybierz <b>Wyodrębnij wszystko…</b> Jako miejsce możesz wybrać np. <b>Dokumenty</b>, potem kliknij <span class="k">Wyodrębnij</span>.
+  <div class="mock ctx"><div>Otwórz</div><div class="hl ring" data-n="!">Wyodrębnij wszystko…</div><div>Przypnij do menu Start</div><div>Kopiuj jako ścieżkę</div></div>
+  <div class="small"><b>Ważne:</b> nie uruchamiaj programu „ze środka” zipa – najpierw rozpakuj.</div></li>
+ <li><b>Uruchom program</b>W rozpakowanym folderze <b>AS Trener-win32-x64</b> kliknij dwukrotnie <b>AS Trener.exe</b> (ikona robota).</li>
+ <li><b>Ostrzeżenie „System Windows ochronił ten komputer”</b>Pojawi się tylko za pierwszym razem, bo program nie ma płatnego certyfikatu Microsoftu. Kliknij <b>Więcej informacji</b>, a potem <b>Uruchom mimo to</b>.
+  <div class="mock win">
+   <div class="tt">System Windows ochronił ten komputer</div>
+   <div>Funkcja Microsoft Defender SmartScreen uniemożliwiła uruchomienie nierozpoznanej aplikacji…</div>
+   <div style="margin-top:6px"><span class="lnk ring" data-n="1">Więcej informacji</span></div>
+   <div class="btns"><span class="ring" data-n="2">Uruchom mimo to</span><span>Nie uruchamiaj</span></div>
+  </div>
+  <div class="mock cap" style="padding:0;margin-top:-4px">Okno poglądowe – na Twoim komputerze może wyglądać trochę inaczej.</div></li>
+ <li><b>Skrót na pulpicie (zalecane)</b>Kliknij <b>AS Trener.exe</b> prawym przyciskiem → <b>Pokaż więcej opcji</b> (Windows 11) → <b>Wyślij do</b> → <b>Pulpit (utwórz skrót)</b>. Od teraz uruchamiasz program ikoną na pulpicie.</li>
+</ol>
+
+<div class="box ok small"><b>Gotowe.</b> Nie przenoś samego pliku .exe i nie usuwaj innych plików z folderu – program ich potrzebuje. Jeśli chcesz zmienić miejsce, przenieś cały folder.</div>
+<p class="small mut">Komputer z procesorem ARM (np. Surface, Snapdragon) z Windows 11 też uruchomi tę wersję.</p>
+
+<!-- ===================== MAC ===================== -->
+<div class="brk"></div>
+<h2>Mac <span class="tag">ok. 5 minut</span></h2>
+
+<ol class="steps">
+ <li><b>Pobierz właściwy plik</b>Na stronie pobierania kliknij <b>Mac z procesorem Apple</b> (M1, M2, M3, M4 …) albo <b>Mac z procesorem Intel</b> – zobacz Krok 0. Plik zapisze się w folderze <b>Pobrane</b>.</li>
+ <li><b>Rozpakuj</b>Safari zwykle rozpakowuje plik sam – w Pobranych pojawi się folder <b>AS Trener-darwin-arm64</b> (albo <b>-x64</b>). Jeśli widzisz plik <code>.zip</code>, kliknij go dwukrotnie.</li>
+ <li><b>Przenieś do Aplikacji</b>Otwórz rozpakowany folder i przeciągnij <b>AS Trener</b> (ikona robota) do folderu <b>Aplikacje</b> w pasku bocznym Findera.</li>
+ <li><b>Pierwsze uruchomienie – komunikat Apple</b>Kliknij dwukrotnie <b>AS Trener</b> w Aplikacjach. macOS napisze, że nie może sprawdzić aplikacji (program nie ma płatnego certyfikatu Apple). Kliknij <b>Gotowe</b> – <u>nie</u> „Przenieś do Kosza”.
+  <div class="mock mac">
+   <div class="tt">Nie można otworzyć „AS Trener”</div>
+   <div>Apple nie może sprawdzić, czy „AS Trener” nie zawiera złośliwego oprogramowania…</div>
+   <div class="btns"><span>Przenieś do Kosza</span><span class="def ring" data-n="1">Gotowe</span></div>
+  </div></li>
+ <li><b>Zezwól w Ustawieniach</b>Otwórz <b>Ustawienia systemowe</b> → <b>Prywatność i ochrona</b>. Przewiń na sam dół, do części „Ochrona”. Przy napisie o zablokowanym programie <b>AS Trener</b> kliknij <b>Otwórz mimo to</b> i potwierdź hasłem albo Touch ID.
+  <div class="mock mac" style="background:#fff">
+   <div class="tt">Prywatność i ochrona › Ochrona</div>
+   <div style="display:flex;gap:10px;align-items:center;justify-content:space-between"><span>Program „AS Trener” został zablokowany, ponieważ nie pochodzi od zidentyfikowanego dewelopera.</span><span class="btns" style="margin:0"><span class="ring" data-n="2">Otwórz mimo to</span></span></div>
+  </div></li>
+ <li><b>Otwórz</b>Pojawi się ostatnie pytanie – kliknij <b>Otwórz mimo to</b> (albo <b>Otwórz</b>). Od teraz AS Trener uruchamia się normalnie, jak każdy program.</li>
+</ol>
+
+<div class="box small"><b>Starszy macOS (13 i 14):</b> zamiast kroków 4–6 wystarczy kliknąć <b>AS Trener</b> prawym przyciskiem (albo z klawiszem <span class="k">control</span>) → <b>Otwórz</b> → <b>Otwórz</b>.</div>
+<div class="box ok small"><b>Gotowe.</b> Żeby mieć program pod ręką: gdy jest uruchomiony, kliknij jego ikonę w Docku prawym przyciskiem → <b>Opcje</b> → <b>Zachowaj w Docku</b>.</div>
+
+<!-- ===================== PRZEGLĄDARKA + PROBLEMY ===================== -->
+<div class="brk"></div>
+<h2>Bez instalacji – w przeglądarce</h2>
+<div class="cols">
+ <div class="box"><b>Uruchom w przeglądarce</b><p class="small">Na stronie pobierania kliknij czerwony przycisk <b>Uruchom w przeglądarce</b>. Działa od razu w Chrome, Edge, Safari i Firefoksie – też na Chromebooku, Linuksie i komputerze szkolnym. Programy i punkty zapisują się w tej przeglądarce (nie czyść danych witryny).</p></div>
+ <div class="box"><b>Jeden plik HTML (0,9 MB)</b><p class="small">Przycisk <b>Pobierz jeden plik HTML</b>. Plik <code>AS-Trener.html</code> otwierasz dwuklikiem – działa w przeglądarce <b>bez internetu</b>. Można go też wysłać mailem albo przenieść na pendrivie.</p></div>
+</div>
+<p class="small mut">Na telefonie i tablecie wersja w przeglądarce też się otworzy, ale najwygodniej ćwiczy się na komputerze z myszą i większym ekranem.</p>
+
+<h2 style="margin-top:16px">Nowa wersja i odinstalowanie</h2>
+<table class="small">
+ <tr><th style="width:20%"></th><th>Windows</th><th>Mac</th></tr>
+ <tr><td><b>Nowa wersja</b></td><td>Pobierz nowy zip z tej samej strony, rozpakuj i usuń stary folder.</td><td>Pobierz nowy zip, przeciągnij <b>AS Trener</b> do Aplikacji i wybierz <b>Zastąp</b>.</td></tr>
+ <tr><td><b>Odinstalowanie</b></td><td>Usuń folder programu i skrót z pulpitu.</td><td>Przeciągnij <b>AS Trener</b> z Aplikacji do Kosza.</td></tr>
+</table>
+<p class="small mut">Twoje programy, punkty i ustawienia są zapisane osobno na komputerze, więc po aktualizacji zostają.</p>
+
+<h2 style="margin-top:16px">Coś nie działa?</h2>
+<table class="small">
+ <tr><th style="width:36%">Problem</th><th>Co zrobić</th></tr>
+ <tr><td>Windows: program nie startuje albo brakuje plików</td><td>Najpierw rozpakuj zip (<b>Wyodrębnij wszystko…</b>) i uruchom <b>AS Trener.exe</b> z rozpakowanego folderu.</td></tr>
+ <tr><td>Windows: antywirus usuwa albo blokuje program</td><td>To fałszywy alarm przy programach bez płatnego certyfikatu. Przywróć plik z kwarantanny i dodaj folder AS Trener do wyjątków antywirusa – albo użyj wersji w przeglądarce.</td></tr>
+ <tr><td>Mac: nie ma przycisku „Otwórz mimo to”</td><td>Najpierw spróbuj otworzyć program (krok 4), dopiero potem wejdź w Ustawienia. Przycisk jest widoczny przez około godzinę od tej próby.</td></tr>
+ <tr><td>Mac: „AS Trener jest uszkodzony”</td><td>Sprawdź, czy pobrałeś wersję dla swojego procesora (Krok 0). Jeśli to nie pomoże: otwórz Terminal i wpisz<br><code>xattr -cr /Applications/AS\ Trener.app</code><br>potem naciśnij Enter i otwórz program ponownie.</td></tr>
+ <tr><td>Widok 3D jest czarny albo działa wolno</td><td>Zaktualizuj system i sterowniki karty graficznej albo użyj wersji w przeglądarce Chrome / Edge.</td></tr>
+ <tr><td>Nie mogę niczego instalować (komputer szkolny)</td><td>Użyj <b>Uruchom w przeglądarce</b> albo pliku HTML – nie wymagają instalacji.</td></tr>
+</table>
+
+<div class="foot">AS Trener to nieoficjalny, bezpłatny projekt do nauki. Nie jest produktem firmy Kawasaki Robotics ani astorino i nie jest z nimi powiązany; nazwy należą do ich właścicieli. Strona: aleksander-nalamp.github.io/as-trener · Kod źródłowy: github.com/Aleksander-nalamp/as-trener</div>
+</div>
+</body>
+</html>
