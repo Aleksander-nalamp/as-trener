@@ -1,7 +1,7 @@
 // Testy rdzenia bez przeglądarki: node tests/test_core.js
 const fs = require('fs'), path = require('path');
 const rd = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8').replace(/if \(typeof module[\s\S]*$/, '');
-eval(rd('core.js') + rd('sim.js') + rd('tasks.js') + ';global.solution=solution;global.Sim=Sim;global.FK=FK;global.IK=IK;global.M=M;global.LIM=LIM;');
+eval(rd('core.js') + rd('sim.js') + rd('tasks.js') + ';global.solution=solution;global.Sim=Sim;global.FK=FK;global.IK=IK;global.M=M;global.LIM=LIM;global.ERR=ERR;');
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m); } else console.log('ok  ', m); };
 
 // 1. kinematyka: FK -> IK -> FK
@@ -91,4 +91,13 @@ for (const id of ['110', '111', '112']) {
   for (let i = 0; i < 20; i++) z.tick(0.05);
   const k3 = M.toXYZOAT(z.vars.kw3.m), p0 = M.pos(z.vars.p0.m);
   ok(Math.abs(k3[0] - (p0[0] + 90)) < 0.01 && Math.abs(k3[1] - (p0[1] - 90)) < 0.01 && Math.abs(k3[2] - p0[2]) < 0.01 && Math.abs(Math.abs(k3[4]) - 180) < 0.01, 'zad. 111: kw3 = ' + k3.map(x => x.toFixed(1))); }
+// 9. start w HOME bez zerowania; HOME w trakcie zerowania nie psuje zerowania; inny błąd przerywa je (zeroed = false)
+{ const z = new Sim(); ok(!z.zeroed && z.j.join() === '0,0,90,0,90,0', 'start: HOME, niewyzerowany');
+  z.zero(); for (let i = 0; i < 10; i++) z.tick(0.05); try { z.canMove(); } catch (e) { z.fail(e); } for (let i = 0; i < 200 && z.zeroing; i++) z.tick(0.05);
+  ok(z.zeroed && !z.error && Math.abs(z.j[1] + 60) < 0.01, 'HOME w trakcie zerowania: zerowanie kończy się w pozycji złożonej');
+  const y = new Sim(); y.zero(); for (let i = 0; i < 10; i++) y.tick(0.05); y.fail(ERR.inErr()); for (let i = 0; i < 200; i++) y.tick(0.05);
+  ok(!y.zeroed && !y.zeroing, 'błąd w trakcie zerowania: robot NIE jest wyzerowany'); }
+// 10. start programu od wybranej linii (pendant: A + CycleStart / GO/CHECK)
+{ const z = new Sim(); z.zero(true); z.mode = 'REPEAT'; z.programs.s = { src: 'a = 1\nb = 2\nc = 3\n' }; z.upload('s'); z.execute('s', 1, 3); for (let i = 0; i < 20 && z.run; i++) z.tick(0.05);
+  ok(z.vars.a === undefined && z.vars.b === undefined && z.vars.c === 3, 'start od linii 3'); }
 process.exit(fails ? 1 : 0);

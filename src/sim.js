@@ -5,7 +5,7 @@ const TRUE = -1;
 const POWER_OFF_POS = [0, -60, 155, 0, 0, 0];
 class Sim {
   constructor() {
-    this.j = POWER_OFF_POS.slice(); // po włączeniu robot stoi złożony w pozycji wyłączenia napędów
+    this.j = [0, 0, 90, 0, 90, 0]; // po uruchomieniu programu robot stoi w pozycji HOME, ale nie jest wyzerowany
     this.powerOffPos = POWER_OFF_POS.slice();
     this.zeroed = false; this.motor = false; this.mode = 'TEACH'; this.estop = false; this.error = null;
     this.dryRun = false; this.monitor = 100; this.warp = 1; this.time = 0;
@@ -41,6 +41,8 @@ class Sim {
   }
   fail(e, where) {
     if (!(e instanceof ASErr)) { console.error(e); e = new ASErr('P9999', String(e.message || e)); }
+    if (this.zeroing && e.code === ERR.zeroBusy().code) { this.log('(' + e.code + ') ' + e.message, 'warn'); return; } // klawisz w trakcie zerowania – zerowanie trwa dalej
+    if (this.zeroing) { this.zeroing = null; this.zeroed = false; this._homeAfterZero = false; } // błąd przerywa zerowanie – trzeba je powtórzyć
     this.error = { code: e.code, msg: e.message, where };
     this.interruptMotion(); this.jog = null;
     if (this.run) this.run.held = true;
@@ -97,7 +99,10 @@ class Sim {
   }
   stepZeroing() {
     const z = this.zeroing;
-    if (z.k >= z.seq.length) { this.zeroing = null; this.zeroed = true; this.log('Zeroing completed.', 'sys'); this.changed(); return; }
+    if (z.k >= z.seq.length) {
+      const ok = z.seq[z.seq.length - 1].every((v, i) => Math.abs(v - this.j[i]) < 0.5); this.zeroing = null; this.zeroed = ok;
+      this.log(ok ? 'Zeroing completed.' : 'Zeroing interrupted – repeat zeroing.', ok ? 'sys' : 'warn'); this.changed(); return;
+    }
     const t = z.seq[z.k++]; const T = Math.max(0.3, ...t.map((v, i) => Math.abs(v - this.j[i]) / VMAX[i]));
     this.motion = this.makeMotion([this.j.slice(), t], T, { a: 100, d: 100 });
   }
@@ -410,7 +415,7 @@ class Sim {
     return c.errors;
   }
   where() { if (!this.run) return ''; const f = this.run.stack[this.run.stack.length - 1]; if (!f) return ''; const ins = this.programs[f.prog]?.code?.[Math.max(0, f.pc - 1)]; return 'Program: ' + f.prog + '  Step: ' + (this.run.lastLine || (ins ? ins.line : '?')); }
-  execute(name, cycles = 1) {
+  execute(name, cycles = 1, startLine = 0) {
     try {
       if (this.run && !this.run.held) throw ERR.running();
       name = (name || this.prime || '').toLowerCase();
@@ -419,7 +424,8 @@ class Sim {
       if (!this.programs[name].code) throw ERR.notUp(name);
       this.canMove();
       this.prime = name;
-      this.run = { root: name, stack: [{ prog: name, pc: 0, slots: {} }], cycles, held: false, wait: null, c1: null, lastLine: 0, paused: false };
+      let pc0 = 0; if (startLine > 1) { const code = this.programs[name].code; pc0 = code.findIndex(c => c.line >= startLine); if (pc0 < 0) pc0 = code.length; } // start od wybranej linii (pendant)
+      this.run = { root: name, stack: [{ prog: name, pc: pc0, slots: {} }], cycles, held: false, wait: null, c1: null, lastLine: 0, paused: false };
       this.speed = { v: 100, unit: '%' }; this.nextSpeed = null; this.accel = this.decel = 100; this.toolM = null;
       this.log('Program ' + name + ' started.' + (this.mode === 'TEACH' ? ' (TEACH: speed limited)' : ''), 'sys');
       this.changed();
@@ -434,9 +440,9 @@ class Sim {
   }
   hold() { if (this.run && !this.run.held) { this.run.held = true; this.interruptMotion(); this.log('HOLD. Press CYCLE START to continue.', 'sys'); this.changed(); } }
   abort() { if (this.run) { this.run = null; this.motion = null; this.log('Program aborted.', 'sys'); this.changed(); } }
-  stepNext() { // step-once / check forward
+  stepNext(name, line) { // step-once / check forward (pendant: GO/CHECK wykonuje wybraną linię)
     if (this.run && this.run.held && !this.error) { this.run.held = false; this.run.single = true; this.changed(); return; }
-    if (!this.run) { const prev = this.stepOnce; this.execute(this.prime, 1); if (this.run) this.run.single = true; }
+    if (!this.run) { this.execute(name || this.prime, 1, line || 0); if (this.run) this.run.single = true; }
   }
   stepVM(dt) {
     const r = this.run; let budget = 5000;

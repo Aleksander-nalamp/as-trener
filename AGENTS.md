@@ -52,11 +52,19 @@ tests/browser_smoke.py    opcjonalny test w Playwright
   podmieniaj je w `ERR` (core.js), gdy użytkownik dostarczy prawdziwe komunikaty.
 - Zmienne: jedna przestrzeń nazw `sim.vars` (małe litery). Punkty transformacyjne `{T:true,m}`,
   złączowe `#nazwa` → `{J:true,j}`, teksty `$nazwa`. TRUE = -1 (jak w AS).
-- Zerowanie (enkodery inkrementalne): `sim.zero()` włącza MOTOR ON i w ~3,5 s zjeżdża do pozycji wyzerowanej =
-  złożonej `POWER_OFF_POS` (tak chce użytkownik – tak wygląda na jego stanowisku). MOTOR OFF po zerowaniu najpierw
-  jedzie do tej pozycji. MOTOR OFF i E-STOP kasują zerowanie. Pendant: **A + HOME**; Control: Zeroing; terminal: ZZERO, MZH.
-- Teach pendant naśladuje prawdziwy (biała obudowa, kluczyk TEACH/REPEAT, ENABLE z boku, klawisz A = ALT:
-  A+HOME zerowanie, REC/A+INS/A+DEL/POS MOD edytują program z pendanta i od razu robią Upload).
+- Start: robot stoi w HOME [0,0,90,0,90,0], NIEwyzerowany. Zerowanie (enkodery inkrementalne): `sim.zero()` włącza
+  MOTOR ON i w ~3,5 s zjeżdża do pozycji wyzerowanej = złożonej `POWER_OFF_POS` (tak chce użytkownik). Błąd w trakcie
+  przerywa zerowanie (zeroed = false). MOTOR OFF po zerowaniu najpierw jedzie do tej pozycji. MOTOR OFF i E-STOP kasują
+  zerowanie. Pendant: **A + ZERO**; Control: Zeroing; terminal: ZZERO, MZH.
+- Teach pendant (ui.js „teach pendant astorino”, HTML w page.html `#pend`) odwzorowuje zdjęcia prawdziwego pendanta:
+  uszy z kluczykiem TEACH/REPEAT i E-STOP, ekran 7" (pasek statusu, niebieski pasek instrukcji, program, kolumna
+  statusów, pozycja + I/O), klawiatura membranowa (tablica `KB` = pozycje klawiszy). Niebieski napis = funkcja z A:
+  A+ZERO zerowanie, A+JOG MotorON, JOG układ JOINT/BASE/TOOL, INTERP interpolacja, A+INTERP wybór instrukcji,
+  A+SPEED parametr, REC/INS/A+DEL/POS MOD/A+POS MOD edycja, A+CycleStart start od linii, A+1/A+2 ON/OFF.
+  Przełącznik PC / Teach pendant w górnym pasku: pendant zastępuje lewą kolumnę (`setLeft`, `fitPendant`).
+  Źródło opisu klawiszy: astorino.com.pl/publications/fundamentals-of-robotics-with-astorino/.
+- Końcówki robota (przycisk „Końcówka” w 3D, `effKind`): chwytak pneumatyczny / przyssawka / kołnierz.
+  Robot i otoczenie matowe z fakturą (tekstury z szumu `noiseTex`), sala z wykładziną i ścianami.
 - Chwytak: `sim.gripSig` = zamknij; `sim.gripOpenSig` > 0 = zawór 5/2 bistabilny z osobnym sygnałem „otwórz”
   (zadania CKE: 4 = zamknij, 5 = otwórz). Obiekt w chwytaku liczony od kołnierza + 55 mm (nie od aktywnego TOOL).
 - Zadania CKE (zakładka Egzamin), wg schematu CKE (X3 = wejścia robota 1–8, X4 = wyjścia 1–8): S1 = 1001,

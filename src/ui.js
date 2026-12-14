@@ -71,7 +71,7 @@ HOME
 let selProg = null;
 let saved = null; try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) {}
 if (!(saved && sim.load(saved) && userProgs().length)) loadExample();
-sim.j = sim.powerOffPos.slice(); // po włączeniu: robot złożony, niewyzerowany (enkodery inkrementalne)
+sim.j = sim.home.slice(); // po uruchomieniu: robot stoi w pozycji HOME, ale NIE jest wyzerowany (zerowanie zjeżdża do pozycji złożonej)
 selProg = selProg || sim.prime || userProgs()[0];
 let saveT = 0;
 const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(STORE, JSON.stringify(sim.serialize())); } catch (e) {} }, 600); };
@@ -346,112 +346,291 @@ function renderIO() {
   document.querySelectorAll('#p-io button[data-s]').forEach(b => { const sg = +b.dataset.s; b.classList.toggle('on', sim.sig(sg)); const t = nm[sg] ? sg + ' ' + nm[sg] : String(sg); if (b.textContent !== t) b.textContent = t; });
 }
 
-// ---------- teach pendant (układ klawiszy jak w astorino: A = ALT, A + HOME = zerowanie) ----------
+// ---------- teach pendant astorino ----------
+// Układ klawiszy i ekranu wg zdjęć prawdziwego pendanta; działanie klawiszy wg tabeli z „Fundamentals of robotics with astorino”
+// (astorino.com.pl). Niebieski napis nad klawiszem = funkcja z A (ALT): A+JOG = MotorON, A+ZERO = zerowanie,
+// A+CycleStart = start cyklu od wybranej linii, A+HOLD = RUN, A+INTERP = wybór instrukcji, A+SPEED = parametr instrukcji,
+// A+POS MOD = edycja linii, A+DEL = usuń linię, A+TOOL = zmiana narzędzia, A+1 = ON, A+2 = OFF, A+chwytak = otwórz.
+let leftMode = 'pc', pcLW = '38%', tpLW = 0;
 let enable = false, altLatch = false, altHeld = false, altUsed = false;
-let pPage = 0, pLine = 1, pBuf = '', pMsg = '', pMsgErr = false, recIdx = 0, recSpeed = null;
-const PAGES = ['PROGRAM', 'POSITION', 'I/O', 'STATUS'];
-const REC_INS = ['JMOVE', 'LMOVE', 'C1MOVE', 'C2MOVE', 'JAPPRO', 'LAPPRO'];
-const REC_SPD = [null, 10, 20, 30, 50, 100];
+let pPage = 'prog', pBack = [], pLine = 1, pBuf = '', pMsg = '', pMsgErr = false, menuIdx = 0, ptIdx = 0, prIdx = 0, runSeen = 0;
+let recCmd = 0, recInterp = 'JOINT', recPt = 'TRANS';
+const REC_CMDS = [
+  { k: 'MOVE' }, { k: 'APPRO', v: [50, 20, 100] }, { k: 'DEPART', v: [50, 20, 100] }, { k: 'HOME' },
+  { k: 'SPEED', v: [20, 10, 30, 50, 100] }, { k: 'ACCURACY', v: [1, 10, 50] }, { k: 'SIGNAL', v: [1, -1, 2, -2, 3, -3, 4, 5] },
+  { k: 'PULSE', v: [1, 2, 3] }, { k: 'TWAIT', v: [0.5, 1, 2] }, { k: 'SWAIT', v: [1001, 1002, 1003] }, { k: 'CLOSEI' }, { k: 'OPENI' },
+];
+const recVal = REC_CMDS.map(c => c.v ? c.v[0] : null);
+const INTERPS = ['JOINT', 'LINEAR', 'CIRC1', 'CIRC2'];
+const MENU_ITEMS = [['prog', 'Program – edycja'], ['progs', 'Programy – wybór'], ['points', 'AUX 5. Points – punkty'], ['io', 'I/O – sygnały'], ['pos', 'Pozycja robota'], ['term', 'Terminal (komendy AS)']];
+const PAGE_T = { prog: 'PROGRAM', menu: 'MENU', progs: 'PROGRAMY', points: 'AUX 5. POINTS', io: 'I/O', pos: 'POZYCJA', term: 'TERMINAL', edit: 'EDYCJA LINII' };
 function pmsg(t, err) { pMsg = t; pMsgErr = !!err; pendScreen(); }
-function buildPendantJog() {
-  const n = AX[sim.jogCfg.mode]; let h = '';
-  for (let i = 0; i < 6; i++) h += `<button data-a="${i}" data-d="-1" aria-label="${n[i]} minus">−</button><span>${n[i]}</span><button data-a="${i}" data-d="1" aria-label="${n[i]} plus">+</button>`;
-  $('pd-jog').innerHTML = h;
-}
-const needEnable = what => { if (sim.mode === 'TEACH' && !enable) { pmsg('Trzymaj przycisk ENABLE (z boku pendanta), aby ' + what + '.', true); return false; } return true; };
+function buildPendantJog() {} // klawisze osi na pendancie są stałe (1 X … 7), opis zależy od układu JOG
+// klawiatura: [klawisz, x, y (środek na membranie), klasa, napis, niebieski napis (funkcja z A)]
+const IC = {
+  up: '<svg viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6"/></svg>', down: '<svg viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></svg>',
+  left: '<svg viewBox="0 0 24 24"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>', right: '<svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg>',
+  interp: '<svg viewBox="0 0 24 24"><path d="M12 13V3M12 13l-8 6M12 13l8 6"/></svg>', cont: '<svg viewBox="0 0 24 24"><path d="M4 9h14l-3-3M20 15H6l3 3"/></svg>',
+  grip: '<svg viewBox="0 0 24 24"><path d="M5 4h4v8l3 3 3-3V4h4v9l-5 6h-4l-5-6z"/></svg>', cc: '<svg viewBox="0 0 24 24"><rect x="4" y="8" width="11" height="12"/><path d="M9 8V4h11v12h-5"/></svg>',
+  home: '<svg viewBox="0 0 24 24"><path d="M4 12l8-7 8 7M7 10v9h10v-9"/></svg>', conf: '<svg viewBox="0 0 24 24"><path d="M19 5v8H6M10 9l-4 4 4 4"/></svg>',
+  reset: '<svg viewBox="0 0 24 24"><path d="M5 9V4h5M5 4a9 9 0 1 1-1 9"/><text x="9.5" y="16" font-size="9" stroke-width="1.2" fill="currentColor" stroke="none">R</text></svg>',
+};
+const KB = [
+  ['up', 93, 34, 'arr', IC.up], ['left', 53, 70, 'arr', IC.left], ['right', 133, 70, 'arr', IC.right], ['down', 93, 106, 'arr', IC.down],
+  ['menu', 178, 38, 'rnd dk', 'MENU'], ['speed', 224, 68, '', 'TEACH<br>SPEED', 'SPEED'], ['interp', 270, 68, '', IC.interp, 'INTERP'],
+  ['enter', 318, 50, 'rnd dk', 'ENTER'], ['r', 362, 50, 'rnd bl', 'R'],
+  ['check', 176, 104, 'hex', '▲<br>GO', 'CHECK'], ['jog', 224, 104, '', 'JOG', 'MotorON'], ['cycle', 270, 104, '', IC.cont, 'CycleStart'],
+  ['a', 88, 146, 'rnd bl a', 'A'], ['ins', 224, 140, 'bl', 'INS'], ['del', 270, 140, 'bl', 'DEL'],
+  ['hold', 88, 186, '', 'HOLD', 'RUN'], ['posmod', 176, 176, 'bl', 'POS<br>MOD'], ['rec', 224, 176, 'gr', 'REC'], ['grip', 270, 176, 'bl', IC.grip],
+  ['n7', 122, 222, 'n', '7'], ['n8', 168, 222, 'n', '8'], ['n9', 214, 222, 'n', '9'], ['tool', 260, 222, '', 'BS', 'TOOL'],
+  ['n4', 122, 258, 'n', '4'], ['n5', 168, 258, 'n', '5'], ['n6', 214, 258, 'n', '6'], ['cc', 260, 258, '', IC.cc, 'CC'],
+  ['n1', 122, 294, 'n', '1', 'ON'], ['n2', 168, 294, 'n', '2', 'OFF'], ['n3', 214, 294, 'n', '3'], ['zero', 260, 294, '', IC.home, 'ZERO'],
+  ['n0', 122, 330, 'n', '0', ','], ['n.', 168, 330, 'n', '.', '–'], ['conf', 214, 330, 'n', IC.conf], ['reset', 260, 330, '', IC.reset],
+];
+const JOGY = [110, 144, 178, 212, 246, 280, 314];
+const KTIP = { menu: 'MENU – szybkie menu ekranów', enter: 'ENTER – zatwierdź wybór', r: 'R – powrót do poprzedniego ekranu', a: 'A (ALT) – druga funkcja klawisza (niebieski napis). Kliknij A, potem klawisz (albo trzymaj Alt na klawiaturze).',
+  speed: 'TEACH SPEED – prędkość ręczna 1…5 · A+SPEED – parametr dodawanej instrukcji', interp: 'INTERP – interpolacja ruchu (JOINT / LINEAR / CIRC) · A+INTERP – wybór instrukcji na niebieskim pasku',
+  check: 'GO/CHECK – wykonaj wybraną linię programu (w TEACH z ENABLE)', jog: 'JOG – układ ruchu ręcznego JOINT / BASE / TOOL · A+JOG – MotorON (włącz/wyłącz napędy)',
+  cycle: 'CONT – ciągle / krok po kroku (ONCE) · A+CycleStart – start cyklu od wybranej linii', ins: 'INS – wstaw instrukcję nad wybraną linią', del: 'A+DEL – usuń wybraną linię',
+  hold: 'HOLD – zatrzymaj cykl · A+HOLD = RUN – wznów', posmod: 'POS MOD – zapisz aktualną pozycję w wybranej linii ruchu · A+POS MOD – edytuj tekst linii', rec: 'REC – dopisz instrukcję na końcu programu',
+  grip: 'Chwytak – zamknij · A+chwytak – otwórz', tool: 'BS – kasuj znak · A+TOOL – zmień narzędzie', cc: 'CC – nieprzypisany', zero: 'HOME – jedź do pozycji HOME (z ENABLE) · A+ZERO – zerowanie',
+  n1: '1 · A+1 = ON (włącz wpisany sygnał)', n2: '2 · A+2 = OFF (wyłącz wpisany sygnał)', conf: 'Potwierdź (zapisz ustawienie)', reset: 'Reset – kasuj błąd robota' };
+$('pkeys').insertAdjacentHTML('beforeend', KB.map(([k, x, y, cls, mn, bd]) => `<button data-k="${k}" class="${cls}" style="left:${x}px;top:${y}px" title="${KTIP[k] || ''}"${k === 'a' ? ' id="pk-a"' : ''}>${bd ? `<i class="bd">${bd}</i>` : ''}<span class="mn">${mn}</span></button>`).join(''));
+$('pd-jog').innerHTML = JOGY.map((y, i) => i < 6
+  ? `<button class="jh" data-a="${i}" data-d="-1" style="left:306px;top:${y}px">−</button><span class="jl" id="pd-jl${i}" style="left:334px;top:${y}px"></span><button class="jh" data-a="${i}" data-d="1" style="left:362px;top:${y}px">+</button>`
+  : `<button class="jh" data-k="j7" style="left:306px;top:${y}px">−</button><span class="jl" style="left:334px;top:${y}px">7</span><button class="jh" data-k="j7" style="left:362px;top:${y}px">+</button>`).join('');
+const needEnable = what => { if (sim.mode === 'TEACH' && !enable) { pmsg('Trzymaj ENABLE (przycisk zezwolenia z tyłu pendanta), aby ' + what + '.', true); return false; } return true; };
 bindHold($('pd-jog'), () => needEnable('jogować'));
 $('pd-en').onclick = () => { enable = !enable; if (!enable) sim.jogStop(); refresh(); };
 $('pd-key').onclick = () => sim.setMode(sim.mode === 'TEACH' ? 'REPEAT' : 'TEACH');
-$('v-pend').onclick = e => { const h = $('pend').classList.toggle('hide'); e.target.classList.toggle('on', !h); refresh(); setTimeout(resize3d, 20); };
 const progLines = () => (selProg && sim.programs[selProg] ? sim.programs[selProg].src.replace(/\n$/, '').split('\n') : []);
 function setProgLines(lines) { if (!selProg) return; sim.programs[selProg].src = lines.join('\n') + '\n'; upload(selProg, true); loadEditor(); save(); }
-function nextPointName() { let k = 1; while (sim.vars['p' + k]) k++; return 'p' + k; }
+function nextPointName() { let k = 1; while (sim.vars['p' + k] || sim.vars['#p' + k]) k++; return 'p' + k; }
+function recDesc() {
+  const c = REC_CMDS[recCmd], v = recVal[recCmd], J = recInterp === 'JOINT';
+  if (c.k === 'MOVE') return [recInterp, recPt];
+  if (c.k === 'APPRO' || c.k === 'DEPART') return [(J ? 'J' : 'L') + c.k, v + ' mm'];
+  return [c.k, v === null ? '' : String(v)];
+}
 function recLine() {
-  if (!sim.zeroed) { sim.fail(ERR.zero()); return null; }
-  const ins = REC_INS[recIdx], name = nextPointName(); sim.here(name, false);
-  return (recSpeed ? [`SPEED ${recSpeed}`] : []).concat([ins.endsWith('APPRO') ? `${ins} ${name}, 50` : `${ins} ${name}`]);
+  const c = REC_CMDS[recCmd], v = recVal[recCmd], J = recInterp === 'JOINT';
+  if (c.k === 'MOVE' || c.k === 'APPRO') {
+    if (!sim.zeroed) { sim.fail(ERR.zero()); return null; }
+    const name = nextPointName(), joint = recPt === 'JOINT'; sim.here(name, joint); const nm = joint ? '#' + name : name;
+    if (c.k === 'APPRO') return [`${J ? 'JAPPRO' : 'LAPPRO'} ${nm}, ${v}`];
+    return [`${{ JOINT: 'JMOVE', LINEAR: 'LMOVE', CIRC1: 'C1MOVE', CIRC2: 'C2MOVE' }[recInterp]} ${nm}`];
+  }
+  if (c.k === 'DEPART') return [`${J ? 'JDEPART' : 'LDEPART'} ${v}`];
+  if (v === null) return [c.k];
+  return [`${c.k} ${v}`];
+}
+const pendPts = () => Object.keys(sim.vars).filter(k => isPose(sim.vars[k]) || isJoint(sim.vars[k])).sort((a, b) => a.replace('#', '').localeCompare(b.replace('#', ''), 'pl', { numeric: true }));
+function sigKey(on) {
+  const n = parseInt(pBuf, 10);
+  if (!(n >= 1 && n <= 64) && !(n >= 2001 && n <= 2256)) { pmsg('Wpisz numer wyjścia (np. 3), potem A + 1 (ON) albo A + 2 (OFF).', true); return; }
+  try { sim.setSig(n, on); pmsg('SIGNAL ' + (on ? '' : '-') + n); } catch (e) { sim.fail(e); }
+  pBuf = ''; refresh();
 }
 function pendKey(k, alt) {
   const L = progLines(); const clampLine = () => { pLine = Math.max(1, Math.min(Math.max(1, L.length), pLine)); };
-  if (k[0] === 'n' && k.length === 2) { if (pBuf.length < 12) pBuf += k[1]; pendScreen(); return; }
+  const go = p => { if (pPage !== p) { pBack.push(pPage); pPage = p; } pMsg = ''; pMsgErr = false; };
+  const back = () => { pPage = pBack.pop() || 'prog'; pMsg = ''; pMsgErr = false; };
+  const open = id => { pBack = pPage === 'menu' ? pBack : pBack.concat(pPage); pPage = id; pMsg = ''; if (id === 'progs') { const ps = userProgs().sort(); prIdx = Math.max(0, ps.indexOf(selProg)); } };
+  if (/^n[0-9.]$/.test(k)) {
+    const ch = k[1];
+    if (alt && ch === '1') return sigKey(true);
+    if (alt && ch === '2') return sigKey(false);
+    if (pPage === 'menu' && !alt && MENU_ITEMS[+ch - 1]) { open(MENU_ITEMS[+ch - 1][0]); refresh(); return; }
+    const c = alt ? (ch === '0' ? ',' : ch === '.' ? '-' : ch) : ch;
+    if (pBuf.length < 14) pBuf += c; pendScreen(); return;
+  }
   switch (k) {
-    case 'menu': pPage = (pPage + 1) % PAGES.length; break;
-    case 'r': pPage = 0; pBuf = ''; pMsg = ''; break;
-    case 'up': if (pPage === 0) { pLine--; clampLine(); } break;
-    case 'down': if (pPage === 0) { pLine++; clampLine(); } break;
-    case 'left': case 'right': { const ps = userProgs().sort(); if (!ps.length) break; let i = ps.indexOf(selProg); i = (i + (k === 'right' ? 1 : ps.length - 1)) % ps.length; selProg = ps[i]; pLine = 1; loadEditor(); break; }
-    case 'enter': if (selProg) { sim.prime = selProg; pmsg('Wybrany program: ' + selProg); progList(); save(); sim.changed(); } break;
-    case 'reset': sim.reset(); pBuf = ''; pMsg = ''; break;
-    case 'clr': pBuf = ''; pMsg = ''; break;
-    case 'speed': if (alt) { recSpeed = REC_SPD[(REC_SPD.indexOf(recSpeed) + 1) % REC_SPD.length]; pmsg('REC: prędkość ' + (recSpeed ? recSpeed + ' %' : '(bez zmiany)')); } else { sim.jogCfg.speed = sim.jogCfg.speed % 5 + 1; } break;
-    case 'interp': if (alt) { recIdx = (recIdx + 1) % REC_INS.length; pmsg('REC: instrukcja ' + REC_INS[recIdx]); } else { const o = ['JOINT', 'BASE', 'TOOL']; sim.jogCfg.mode = o[(o.indexOf(sim.jogCfg.mode) + 1) % 3]; buildJogRows(); } break;
-    case 'tool': if (alt) { sim.toolNo = sim.toolNo % 3 + 1; sim.toolM = null; homeTool(); save(); sim.changed(); pmsg('TOOL ' + sim.toolNo); } else { pBuf = pBuf.slice(0, -1); } break;
-    case 'home':
-      if (alt) { pmsg('Zerowanie… (MOTOR ON → pozycja wyzerowana)'); sim.zero(); }
-      else if (needEnable('pojechać do HOME')) { sim.goHome(); pmsg('HOME'); }
+    case 'menu': if (pPage === 'menu') back(); else { go('menu'); menuIdx = 0; } break;
+    case 'r': if (pBuf) pBuf = ''; else back(); break;
+    case 'up': case 'down': {
+      const d = k === 'up' ? -1 : 1;
+      if (pPage === 'prog') { pLine += d; clampLine(); }
+      else if (pPage === 'menu') menuIdx = (menuIdx + d + MENU_ITEMS.length) % MENU_ITEMS.length;
+      else if (pPage === 'progs') { const n = userProgs().length; if (n) prIdx = (prIdx + d + n) % n; }
+      else if (pPage === 'points') { const n = pendPts().length; if (n) ptIdx = (ptIdx + d + n) % n; }
       break;
-    case 'motor': if (alt) { sim.jogCfg.speed = 5; pmsg('Prędkość TEACH = 5'); } else sim.setMotor(!sim.motor); break;
-    case 'check': if (needEnable('wykonać krok')) { if (!sim.run && selProg) sim.prime = selProg; sim.stepNext(); } break;
-    case 'cycle': if (alt) { if (!sim.run && !sim.prime && selProg) sim.prime = selProg; sim.cycleStart(); } else { sim.stepOnce = !sim.stepOnce; pmsg(sim.stepOnce ? 'STEP ONCE (krok po kroku)' : 'CONT (ciągle)'); sim.changed(); } break;
-    case 'hold': if (alt) sim.cycleStart(); else if (sim.run && !sim.run.held) sim.hold(); else pmsg('A + HOLD = RUN (wznów)'); break;
+    }
+    case 'left': case 'right': { if (pPage !== 'prog') break; const ps = userProgs().sort(); if (!ps.length) break; let i = ps.indexOf(selProg); i = (i + (k === 'right' ? 1 : ps.length - 1)) % ps.length; selProg = ps[i]; pLine = 1; loadEditor(); break; }
+    case 'enter': case 'conf': {
+      if (pPage === 'menu') { open(MENU_ITEMS[menuIdx][0]); break; }
+      if (pPage === 'progs') { const ps = userProgs().sort(); if (ps[prIdx]) { selProg = ps[prIdx]; sim.prime = selProg; pLine = 1; loadEditor(); progList(); save(); sim.changed(); back(); pmsg('Wybrany program: ' + selProg); } break; }
+      if (pPage === 'edit') { const inp = $('ps-edit'); if (inp) { clampLine(); L[pLine - 1] = inp.value; setProgLines(L); } back(); pmsg('Linia ' + pLine + ' zapisana.'); break; }
+      if (pPage === 'term') { const inp = $('ps-term'); if (inp && inp.value.trim()) { hist.push(inp.value); hi = hist.length; sim.terminal(inp.value); inp.value = ''; } break; }
+      if (pPage === 'points') {
+        if (/^\d+$/.test(pBuf)) { const nm = 'p' + pBuf; pBuf = ''; if (!sim.vars[nm] && !sim.vars['#' + nm]) { if (!sim.zeroed) { sim.fail(ERR.zero()); break; } sim.here(nm, recPt === 'JOINT'); } ptIdx = Math.max(0, pendPts().findIndex(n => n.replace('#', '') === nm)); break; }
+        const nm = pendPts()[ptIdx]; if (!nm) { pmsg('Brak punktów – wpisz numer i ENTER, aby nauczyć punkt pN.', true); break; }
+        if (!sim.zeroed) { sim.fail(ERR.zero()); break; }
+        sim.here(nm, nm.startsWith('#')); save(); pmsg('TEACH POINT: ' + nm + ' = aktualna pozycja'); break;
+      }
+      if (pPage === 'prog') { if (/^\d+$/.test(pBuf)) { pLine = +pBuf; pBuf = ''; clampLine(); } else if (selProg) { sim.prime = selProg; pmsg('Program ' + selProg + ' wybrany do uruchomienia.'); progList(); save(); sim.changed(); } }
+      break;
+    }
+    case 'speed':
+      if (alt) {
+        const c = REC_CMDS[recCmd];
+        if (c.k === 'MOVE') recPt = recPt === 'TRANS' ? 'JOINT' : 'TRANS';
+        else if (c.v) { const n = parseFloat(pBuf); if (pBuf && isFinite(n)) { recVal[recCmd] = n; pBuf = ''; } else recVal[recCmd] = c.v[(c.v.indexOf(recVal[recCmd]) + 1) % c.v.length]; }
+        pmsg('Instrukcja do zapisu: ' + recDesc().join(' '));
+      } else { sim.jogCfg.speed = sim.jogCfg.speed % 5 + 1; pmsg('TEACH SPEED ' + sim.jogCfg.speed + (sim.jogCfg.speed === 1 ? ' (krok)' : '')); }
+      break;
+    case 'interp':
+      if (alt) { recCmd = (recCmd + 1) % REC_CMDS.length; pmsg('Instrukcja do zapisu: ' + recDesc().join(' ') + ' – REC dopisze ją na końcu, INS wstawi nad linią.'); }
+      else { recInterp = INTERPS[(INTERPS.indexOf(recInterp) + 1) % INTERPS.length]; if (REC_CMDS[recCmd].k !== 'MOVE' && REC_CMDS[recCmd].k !== 'APPRO' && REC_CMDS[recCmd].k !== 'DEPART') recCmd = 0; pmsg('Interpolacja: ' + recInterp); }
+      break;
+    case 'jog':
+      if (alt) sim.setMotor(!sim.motor);
+      else { const o = ['JOINT', 'BASE', 'TOOL']; sim.jogCfg.mode = o[(o.indexOf(sim.jogCfg.mode) + 1) % 3]; buildJogRows(); pmsg('JOG: ' + sim.jogCfg.mode); }
+      break;
+    case 'check':
+      if (!needEnable('wykonać linię (GO/CHECK)')) break;
+      if (pPage === 'points') { const nm = pendPts()[ptIdx]; if (!nm) break; if (sim.run && !sim.run.held) { sim.fail(ERR.running()); break; } sim.runTemp('JMOVE ' + nm); pmsg('JMOVE ' + nm); break; }
+      if (sim.run && sim.run.held) sim.stepNext();
+      else if (!sim.run) { if (!selProg) { pmsg('Brak programu.', true); break; } clampLine(); sim.stepNext(selProg, pLine); }
+      break;
+    case 'cycle':
+      if (alt) { if (sim.run && sim.run.held) sim.cycleStart(); else if (!sim.run && selProg) { clampLine(); sim.execute(selProg, sim.repCont ? Infinity : 1, pLine); } }
+      else { sim.stepOnce = !sim.stepOnce; pmsg(sim.stepOnce ? 'ONCE – krok po kroku' : 'CONT – praca ciągła'); sim.changed(); }
+      break;
+    case 'hold': if (alt) { if (sim.run && sim.run.held) sim.cycleStart(); else pmsg('RUN: nic do wznowienia.'); } else if (sim.run && !sim.run.held) sim.hold(); else pmsg('HOLD: program nie pracuje · A + HOLD = RUN (wznów)'); break;
     case 'rec': case 'ins': {
-      if (!selProg) { pmsg('Brak programu – utwórz go w zakładce Programs.', true); break; }
-      if (k === 'ins' && !alt) { pmsg('Wstawianie: A + INS', true); break; }
+      if (!selProg) { pmsg('Brak programu – wybierz go w MENU → Programy.', true); break; }
       if (sim.run && !sim.run.held) { sim.fail(ERR.running()); break; }
       const add = recLine(); if (!add) break;
-      if (k === 'rec') { L.push(...add); pLine = L.length; } else { clampLine(); L.splice(pLine - 1, 0, ...add); pLine += add.length - 1; }
-      setProgLines(L); pmsg((k === 'rec' ? 'REC: ' : 'INS: ') + add.join(' / ')); break;
+      if (k === 'rec') { L.push(...add); pLine = L.length; } else { clampLine(); L.splice(pLine - 1, 0, ...add); }
+      setProgLines(L); pPage = 'prog'; pmsg((k === 'rec' ? 'REC: ' : 'INS: ') + add.join(' / ')); break;
     }
     case 'del': if (!alt) { pmsg('Usuwanie linii: A + DEL', true); break; } if (!L.length) break; if (sim.run && !sim.run.held) { sim.fail(ERR.running()); break; } clampLine(); pmsg('Usunięto: ' + L[pLine - 1].trim()); L.splice(pLine - 1, 1); setProgLines(L); clampLine(); break;
     case 'posmod': {
-      clampLine(); const ln = L[pLine - 1] || '';
-      if (alt) { showTab('programs'); const lines = src.value.split('\n'); let pos = 0; for (let i = 0; i < pLine - 1; i++) pos += lines[i].length + 1; src.focus(); src.setSelectionRange(pos, pos + (lines[pLine - 1] || '').length); break; }
+      if (pPage === 'points') { pendKey('enter', false); return; }
+      clampLine(); const ln = L[pLine - 1];
+      if (ln === undefined) { pmsg('Pusty program.', true); break; }
+      if (alt) { go('edit'); break; }
       const m = /^\s*(?:\d+\s+)?(?:JMOVE|LMOVE|C1MOVE|C2MOVE|JAPPRO|LAPPRO)\s+(#?[a-z_][\w.]*)/i.exec(ln);
-      if (!m) { pmsg('POS MOD: ustaw kursor na linii ruchu z nazwą punktu.', true); break; }
+      if (!m) { pmsg('POS MOD: ustaw kursor na linii ruchu z nazwą punktu (A + POS MOD = edycja tekstu).', true); break; }
       if (!sim.zeroed) { sim.fail(ERR.zero()); break; }
-      const nm = m[1].toLowerCase(); sim.here(nm.replace(/^#/, nm.startsWith('#') ? '#' : ''), nm.startsWith('#')); save(); pmsg('POS MOD: ' + nm + ' = aktualna pozycja'); break;
+      const nm = m[1].toLowerCase(); sim.here(nm, nm.startsWith('#')); save(); pmsg('POS MOD: ' + nm + ' = aktualna pozycja'); break;
     }
     case 'grip': { const close = !alt; try { if (sim.gripOpenSig) { sim.setSig(close ? sim.gripOpenSig : sim.gripSig, false); sim.setSig(close ? sim.gripSig : sim.gripOpenSig, true); } else sim.setSig(sim.gripSig, close); pmsg('Chwytak: ' + (close ? 'zamknij' : 'otwórz')); } catch (e) { sim.fail(e); } break; }
-    case 'on': case 'off': { const n = parseInt(pBuf, 10); if (!(n >= 1 && n <= 64) && !(n >= 2001 && n <= 2256)) { pmsg('Wpisz numer wyjścia (1-64 / 2001-…) i naciśnij ON lub OFF.', true); break; } try { sim.setSig(n, k === 'on'); pmsg('SIGNAL ' + (k === 'on' ? '' : '-') + n); } catch (e) { sim.fail(e); } pBuf = ''; break; }
+    case 'tool': if (alt) { sim.toolNo = sim.toolNo % 3 + 1; sim.toolM = null; homeTool(); save(); sim.changed(); pmsg('TOOL ' + sim.toolNo); } else { pBuf = pBuf.slice(0, -1); } break;
+    case 'cc': pmsg('CC – klawisz nieprzypisany.'); break;
+    case 'zero':
+      if (alt) { pmsg('Zerowanie… (MOTOR ON → pozycja wyzerowana – złożona)'); sim.zero(); }
+      else if (needEnable('pojechać do HOME')) { sim.goHome(); pmsg('HOME'); }
+      break;
+    case 'reset': sim.reset(); pBuf = ''; pMsg = ''; break;
+    case 'j7': pmsg('Oś 7 (JT7) – opcja, nie jest podłączona.', true); break;
   }
   refresh();
 }
 const pkeys = $('pkeys');
 pkeys.addEventListener('pointerdown', e => {
   const b = e.target.closest('button[data-k]'); if (!b) return;
+  e.preventDefault();
   if (b.dataset.k === 'a') { altHeld = true; altUsed = false; refresh(); const up = () => { altHeld = false; if (!altUsed) altLatch = !altLatch; refresh(); window.removeEventListener('pointerup', up); }; window.addEventListener('pointerup', up); return; }
-  const alt = altHeld || altLatch; altUsed = true; altLatch = false;
+  const alt = altHeld || altLatch || e.altKey; altUsed = true; altLatch = false;
   pendKey(b.dataset.k, alt);
 });
-function pendScreen() {
-  const r = sim.run, e = sim.error, c = sim.jogCfg;
-  const hb = `<div class="hb"><span class="${sim.mode === 'REPEAT' ? 'g' : 'c'}">${sim.mode}</span><span>${c.mode === 'JOINT' ? 'JOINT' : c.mode === 'BASE' ? 'BASE' : 'TOOL'}</span><span>SPEED ${c.speed}</span><span>TOOL ${sim.toolM ? 'P' : sim.toolNo || '-'}</span><span>MON ${sim.monitor}%</span><span class="${sim.motor ? 'y' : ''}">${sim.motor ? 'MOTOR ON' : 'MOTOR OFF'}</span><span class="${sim.zeroing ? 'y' : sim.zeroed ? 'g' : 'r'}">${sim.zeroing ? 'ZEROING…' : sim.zeroed ? 'ZEROED' : 'NOT ZEROED'}</span>${r ? `<span class="${r.held ? 'y' : 'g'}">${r.held ? 'HOLD' : 'CYCLE'}</span>` : ''}${sim.stepOnce ? '<span class="y">STEP</span>' : ''}${e ? '<span class="r">ERROR</span>' : ''}</div>`;
-  let body = '';
-  if (pPage === 0) {
-    const L = progLines(); pLine = Math.max(1, Math.min(Math.max(1, L.length), pLine));
-    const runL = r && r.lastProg === selProg ? r.lastLine : 0;
-    const first = Math.max(1, Math.min(pLine - 3, L.length - 7));
-    let rows = ''; for (let i = first; i < first + 8 && i <= L.length; i++) rows += `<div class="ln ${i === pLine ? 'cur' : ''} ${i === runL ? 'run' : ''}"><i>${i}</i>${esc(L[i - 1] || ' ')}</div>`;
-    body = `<div class="ttl"><span>${esc(selProg || '— brak programu —')}${selProg === sim.prime ? ' ★' : ''}</span><span>REC: ${REC_INS[recIdx]}${recSpeed ? ' ' + recSpeed + '%' : ''}</span></div><div class="pg">${rows || '<div class="ln"><i></i>(pusty program – REC dodaje ruch do aktualnej pozycji)</div>'}</div>`;
-  } else if (pPage === 1) {
-    const t = M.toXYZOAT(sim.tcp()); let rows = '';
-    for (let i = 0; i < 6; i++) rows += `<tr><td>JT${i + 1}</td><td>${f3(sim.j[i])}</td><td>${['X', 'Y', 'Z', 'O', 'A', 'T'][i]}</td><td>${f3(t[i])}</td></tr>`;
-    body = `<div class="ttl"><span>POSITION</span><span>TOOL ${sim.toolNo}</span></div><div class="pg"><table>${rows}</table></div>`;
-  } else if (pPage === 2) {
-    const row = (b, lab) => `<div class="ttl"><span>${lab}</span></div><div class="io">${Array.from({ length: 16 }, (_, i) => `<b class="${sim.sig(b + i) ? 'on' : ''}">${b + i}</b>`).join('')}</div>`;
-    body = `<div class="pg">${row(1, 'OUTPUT')}${row(1001, 'INPUT')}</div>`;
-  } else {
-    body = `<div class="ttl"><span>STATUS</span></div><div class="pg" style="padding:2px 6px;white-space:pre-wrap">Program: ${esc(sim.prime || '—')}   Step: ${r ? r.lastLine || 0 : '—'}\nENABLE: ${enable ? 'ON' : 'OFF'}   A: ${altHeld || altLatch ? 'ON' : 'OFF'}\nE-STOP: ${sim.estop ? 'ON' : 'OFF'}   DryRun: ${sim.dryRun ? 'ON' : 'OFF'}\nHome: ${sim.home.map(v => +v.toFixed(1)).join(', ')}</div>`;
-  }
-  const msg = e ? `<div class="msg e">(${esc(e.code)}) ${esc(e.msg)}</div>` : `<div class="msg ${pMsgErr ? 'e' : ''}">${pBuf ? '› ' + esc(pBuf) + '   ' : ''}${esc(pMsg || (sim.zeroed ? 'MENU: ekran · ◀▶ program · ▲▼ linia · A+HOME: zerowanie' : 'Robot nie jest wyzerowany: naciśnij A + HOME'))}</div>`;
-  $('pscr').innerHTML = hb + body + msg;
-  $('tp').classList.toggle('alt', altHeld || altLatch); $('pk-a').classList.toggle('on', altHeld || altLatch);
-  $('pd-en').classList.toggle('on', enable);
-  const k = $('pd-key'); k.classList.toggle('rep', sim.mode === 'REPEAT'); k.classList.toggle('tch', sim.mode === 'TEACH');
-  k.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x.dataset.m === sim.mode));
-  $('pk-motor').classList.toggle('lit', sim.motor); $('pd-estop').classList.toggle('on', sim.estop);
-  $('pk-cycle').classList.toggle('lit', !!(r && !r.held)); $('pk-hold').classList.toggle('lit', !!(r && r.held));
+window.addEventListener('keydown', e => { if (e.key === 'Alt' && !altHeld && leftMode === 'tp') { altHeld = true; refresh(); } });
+window.addEventListener('keyup', e => { if (e.key === 'Alt' && altHeld) { altHeld = false; refresh(); } });
+const setH = (id, h) => { const el = $(id); if (el._h !== h) { el._h = h; el.innerHTML = h; } };
+const f2 = v => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
+function pendPos() {
+  if (leftMode !== 'tp') return;
+  const t = M.toXYZOAT(sim.tcp()), j = sim.j;
+  const row = (a, va, b, vb, c, vc, d, vd, e, ve) => `<tr><td class="h">${a}</td><td>${va}</td><td class="h">${b}</td><td>${vb}</td><td class="h">${c}</td><td>${vc}</td><td class="h">${d}</td><td>${vd}</td><td class="h" style="width:36px">${e}</td><td>${ve}</td></tr>`;
+  const io = [1, 2, 3, 4].map(n => `<b class="${sim.sig(n) ? 'on' : ''}">O${n}</b>`).join('') + '<u></u>' + [1, 2, 3, 4].map(n => `<b class="${sim.sig(1000 + n) ? 'on' : ''}">I${n}</b>`).join('') +
+    [5, 6, 7, 8].map(n => `<b class="${sim.sig(n) ? 'on' : ''}">O${n}</b>`).join('') + [5, 6, 7, 8].map(n => `<b class="${sim.sig(1000 + n) ? 'on' : ''}">I${n}</b>`).join('');
+  setH('ps-bot', `<table>${row('X', f2(t[0]), 'O', f2(t[3]), 'JT1', f2(j[0]), 'JT4', f2(j[3]), 'JT7', '0.00')}${row('Y', f2(t[1]), 'A', f2(t[4]), 'JT2', f2(j[1]), 'JT5', f2(j[4]), 'CONV1', '0.00')}${row('Z', f2(t[2]), 'T', f2(t[5]), 'JT3', f2(j[2]), 'JT6', f2(j[5]), 'CONV2', '0.00')}</table><div class="io">${io}</div>`);
+  if (pPage === 'pos') pendMain();
 }
+function pendMain() {
+  const box = $('ps-main'), r = sim.run;
+  if (pPage === 'edit' || pPage === 'term') {
+    if (box.dataset.pg !== pPage) {
+      box.dataset.pg = pPage; box._h = null;
+      if (pPage === 'edit') { const L = progLines(); box.innerHTML = `<div class="ttl"><span>EDYCJA – ${esc(selProg || '')} linia ${pLine}</span><span>A + POS MOD</span></div><input id="ps-edit" spellcheck="false" autocomplete="off"><div class="hint">Wpisz z klawiatury komputera. ENTER = zapisz · R = anuluj</div>`; $('ps-edit').value = L[pLine - 1] || ''; }
+      else box.innerHTML = `<div class="ttl"><span>TERMINAL</span><span>np. HERE p1 · WHERE · EXECUTE prog</span></div><div class="tlog" id="ps-tlog"></div><input id="ps-term" placeholder="komenda AS…" spellcheck="false" autocomplete="off">`;
+      const inp = box.querySelector('input'); inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') pendKey('enter'); else if (e.key === 'Escape') pendKey('r'); else if (pPage === 'term' && e.key === 'ArrowUp' && hi > 0) { inp.value = hist[--hi]; e.preventDefault(); } };
+      setTimeout(() => inp.focus(), 0);
+    }
+    if (pPage === 'term') { const tl = $('ps-tlog'); const last = [...tout.childNodes].slice(-7); const h = last.map(d => `<div class="${d.className}">${esc(d.textContent)}</div>`).join(''); if (tl._h !== h) { tl._h = h; tl.innerHTML = h; } }
+    return;
+  }
+  box.dataset.pg = pPage; let h = '';
+  if (pPage === 'prog') {
+    const L = progLines();
+    if (r && r.lastProg === selProg && r.lastLine && r.lastLine !== runSeen) { runSeen = r.lastLine; pLine = r.lastLine; }
+    pLine = Math.max(1, Math.min(Math.max(1, L.length), pLine));
+    const runL = r && r.lastProg === selProg ? r.lastLine : 0, N = 10, first = Math.max(1, Math.min(pLine - 4, L.length - N + 1));
+    for (let i = first; i < first + N && i <= L.length; i++) h += `<div class="pl ${i === pLine ? 'cur' : ''} ${i === runL ? 'run' : ''}"><i>${i}</i>${esc(L[i - 1] || ' ')}</div>`;
+    if (!L.length) h = `<div class="pl"><i></i>${selProg ? '(pusty program – REC dopisuje instrukcję z niebieskiego paska)' : '(brak programu – MENU → Programy)'}</div>`;
+  } else if (pPage === 'menu') {
+    h = `<div class="ttl"><span>MENU</span><span>▲▼ + ENTER albo cyfra · R = powrót</span></div>` + MENU_ITEMS.map(([, t], i) => `<div class="li ${i === menuIdx ? 'cur' : ''}"> ${i + 1}. ${t}</div>`).join('');
+  } else if (pPage === 'progs') {
+    const ps = userProgs().sort();
+    h = `<div class="ttl"><span>PROGRAMY</span><span>ENTER = wybierz</span></div>` + (ps.map((n, i) => `<div class="li ${i === prIdx ? 'cur' : ''}"> ${n === sim.prime ? '★' : ' '} ${esc(n)}${sim.programs[n].code ? '' : '   (niewysłany)'}</div>`).join('') || '<div class="li"> (brak programów)</div>');
+  } else if (pPage === 'points') {
+    const ns = pendPts(); ptIdx = Math.max(0, Math.min(ns.length - 1, ptIdx)); const first = Math.max(0, Math.min(ptIdx - 3, ns.length - 7));
+    h = `<div class="ttl"><span>AUX 5. POINTS</span><span>${ns.length} pkt</span></div>` + ns.slice(first, first + 7).map((n, k) => { const v = sim.vars[n], i = first + k; const vals = isPose(v) ? M.toXYZOAT(v.m) : v.j; return `<div class="li ${i === ptIdx ? 'cur' : ''}"> ${n.padEnd(9)}${isPose(v) ? 'TRANS' : 'JOINT'} ${vals.slice(0, 3).map(x => f2(x).padStart(8)).join('')}</div>`; }).join('') + `<div class="hint">ENTER / POS MOD = TEACH POINT (aktualna pozycja) · numer + ENTER = nowy punkt pN · GO/CHECK = jedź (JMOVE)</div>`;
+  } else if (pPage === 'io') {
+    const nm = {}; if (station.task) { for (const [n, sg] of TASK_IO.in) nm[sg] = n; for (const [n, sg] of TASK_IO.out) nm[sg] = n; for (const [n, sg] of Object.entries(station.lamps)) nm[sg] = n; }
+    const cell = s => `<b class="${sim.sig(s) ? 'on' : ''}" title="${nm[s] || ''}">${s}${nm[s] ? ' ' + nm[s] : ''}</b>`;
+    h = `<div class="ttl"><span>I/O</span><span>numer + A+1 = ON · A+2 = OFF</span></div><div class="iog"><small>OUTPUT (X4)</small>${[1, 2, 3, 4, 5, 6, 7, 8].map(cell).join('')}<small>INPUT (X3)</small>${[1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008].map(cell).join('')}</div>`;
+  } else if (pPage === 'pos') {
+    const t = M.toXYZOAT(sim.tcp()); h = `<div class="ttl"><span>POZYCJA</span><span>TOOL ${sim.toolNo}</span></div>` + [0, 1, 2, 3, 4, 5].map(i => `<div class="li"> JT${i + 1} ${f2(sim.j[i]).padStart(9)}      ${'XYZOAT'[i]} ${f2(t[i]).padStart(9)}</div>`).join('');
+  }
+  setH('ps-main', h);
+}
+function pendScreen() {
+  const tpEl = $('tp'); tpEl.classList.toggle('alt', altHeld || altLatch);
+  $('pd-en').classList.toggle('on', enable); $('pd-estop').classList.toggle('on', sim.estop);
+  const k = $('pd-key'); k.classList.toggle('rep', sim.mode === 'REPEAT'); k.classList.toggle('tch', sim.mode === 'TEACH');
+  document.querySelectorAll('#pd-kicons span').forEach(x => x.classList.toggle('on', x.dataset.m === sim.mode));
+  const AXL = { JOINT: ['JT1', 'JT2', 'JT3', 'JT4', 'JT5', 'JT6'], BASE: ['X', 'Y', 'Z', 'RX', 'RY', 'RZ'], TOOL: ['x', 'y', 'z', 'rx', 'ry', 'rz'] }[sim.jogCfg.mode] || [];
+  for (let i = 0; i < 6; i++) { const el = $('pd-jl' + i); const t = `${i + 1}<br>${AXL[i]}`; if (el._h !== t) { el._h = t; el.innerHTML = t; } }
+  if (leftMode !== 'tp') return;
+  const r = sim.run, e = sim.error, c = sim.jogCfg;
+  const ready = sim.zeroed && sim.motor && !sim.error && !sim.estop;
+  setH('ps-top', `<div class="bx md ${sim.mode === 'REPEAT' ? 'rep' : ''}"><i>${sim.mode === 'TEACH' ? '✋' : '↻'}</i>${sim.mode}</div>
+<div class="bx pr"><u>Program</u><span>${esc(selProg || '—')}${selProg && selProg === sim.prime ? ' ★' : ''}</span></div>
+<div class="bx st"><u>STEP</u><span>${r ? r.lastLine || 0 : pLine}</span></div>
+<div class="chips"><b class="${sim.zeroing ? 'y' : sim.zeroed ? 'g' : 'r'}">${sim.zeroing ? 'ZEROING' : 'ZEROED'}</b><b class="${r && !r.held && sim.mode === 'REPEAT' ? 'g' : ''}">RUN</b><b class="${sim.motor ? 'g' : ''}">MOTOR</b><b class="${r && !r.held ? 'y' : ''}">CYCLE</b></div>
+<div class="spd"><span>REP.SPD</span><b class="rs">${sim.monitor} %</b><span>MAN.SPD</span><b class="ms">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= c.speed ? 'on' : ''}"></i>`).join('')}</b></div>`);
+  const d = recDesc();
+  setH('ps-bar', `<b>${d[0]}</b><b>${esc(d[1])}</b><span>${PAGE_T[pPage] || ''}</span><span class="sp"></span><span>${c.mode}</span><span>TOOL ${sim.toolM ? 'P' : sim.toolNo || '-'}</span>`);
+  const S = [['ERROR', e, 'r'], ['HOME', sim.isHome(), 'g'], ['READY', ready, 'g'], ['ZEROING', !!sim.zeroing, 'y'], ['ONCE', sim.stepOnce, 'y'], ['WAITING', !!(r && r.wait && r.wait.t === 'sig'), 'y'], ['SAFETY', false, 'y'], ['EMERG', sim.estop, 'r'], ['EXT_IT', false, 'y'], ['ENABLE', enable, 'y']];
+  setH('ps-side', S.map(([t, on, cl]) => `<b class="${on ? cl : ''}">${t}</b>`).join(''));
+  pendMain();
+  const msg = $('ps-msg');
+  const mt = e ? `(${e.code}) ${e.msg}` : (pBuf ? '› ' + pBuf + '   ' : '') + (pMsg || (!sim.zeroed ? 'Robot nie jest wyzerowany: A + ZERO' : !sim.motor ? 'Napędy wyłączone: A + JOG (MotorON)' : sim.mode === 'TEACH' && !enable ? 'TEACH: trzymaj ENABLE, potem klawisze osi ± (JOG zmienia układ)' : 'MENU = ekrany · REC = zapisz instrukcję z paska · GO/CHECK = wykonaj linię'));
+  if (msg.textContent !== mt) msg.textContent = mt; msg.classList.toggle('e', !!e || pMsgErr);
+  pendPos();
+}
+// ---------- lewa strona okna: oprogramowanie PC albo teach pendant ----------
+try { leftMode = localStorage.getItem('astrener.left') === 'tp' ? 'tp' : 'pc'; } catch (e) {}
+function fitPendant() {
+  const sp = $('split');
+  if (leftMode !== 'tp') { sp.style.setProperty('--lw', pcLW); return; }
+  const H = sp.clientHeight || innerHeight - 60, W0 = 540, H0 = 770;
+  let w = tpLW || Math.round(Math.min(1.4, (H - 10) / H0) * W0); w = Math.max(300, Math.min(w, Math.round(innerWidth * 0.62)));
+  const s = Math.min((H - 10) / H0, w / W0);
+  sp.style.setProperty('--lw', w + 'px'); $('tp').style.transform = `translateX(-50%) scale(${s.toFixed(3)})`; $('tp').style.marginLeft = (12 * s).toFixed(1) + 'px';
+}
+function setLeft(m) {
+  leftMode = m; try { localStorage.setItem('astrener.left', m); } catch (e) {}
+  $('left').classList.toggle('hide', m === 'tp'); $('pend').classList.toggle('hide', m !== 'tp');
+  $('v-pend').classList.toggle('on', m === 'tp'); document.querySelectorAll('#lsw button').forEach(b => b.classList.toggle('sel', b.dataset.l === m));
+  fitPendant(); setTimeout(resize3d, 30); refresh();
+}
+$('lsw').onclick = e => { const b = e.target.closest('button[data-l]'); if (b) setLeft(b.dataset.l); };
+$('v-pend').onclick = () => setLeft(leftMode === 'tp' ? 'pc' : 'tp');
+window.addEventListener('resize', fitPendant);
+setTimeout(() => setLeft(leftMode), 0);
 
 // ---------- refresh ----------
 let refQ = false;
@@ -478,13 +657,14 @@ sim.on('change', save);
 function liveNumbers() {
   const t = M.toXYZOAT(sim.tcp());
   for (let i = 0; i < 6; i++) { $('pj' + i).textContent = f3(sim.j[i]); $('pt' + i).textContent = f3(t[i]); const jv = $('jv' + i); if (jv) jv.textContent = f3(sim.jogCfg.mode === 'JOINT' ? sim.j[i] : t[i]); }
+  pendPos();
   $('vinfo').textContent = `TCP  X ${f3(t[0]).padStart(9)}  Y ${f3(t[1]).padStart(9)}  Z ${f3(t[2]).padStart(9)}\n     O ${f3(t[3]).padStart(9)}  A ${f3(t[4]).padStart(9)}  T ${f3(t[5]).padStart(9)}`;
 }
 
 // ---------- divider ----------
 $('divider').addEventListener('pointerdown', e => {
   const d = e.currentTarget; d.setPointerCapture(e.pointerId);
-  const mv = ev => { const w = Math.min(80, Math.max(25, ev.clientX / innerWidth * 100)); $('split').style.setProperty('--lw', w + '%'); resize3d(); };
+  const mv = ev => { if (leftMode === 'tp') { tpLW = ev.clientX; fitPendant(); resize3d(); return; } const w = Math.min(70, Math.max(22, ev.clientX / innerWidth * 100)); pcLW = w + '%'; $('split').style.setProperty('--lw', pcLW); resize3d(); };
   const up = () => { d.removeEventListener('pointermove', mv); d.removeEventListener('pointerup', up); };
   d.addEventListener('pointermove', mv); d.addEventListener('pointerup', up);
 });
@@ -553,6 +733,10 @@ function dropObj(o) {
 }
 function resetCubes() { defaultScene(); selObj = null; station = { task: null, lamps: { H1: 1, H2: 2, H3: 3 }, S1: 1001, S2: 1002 }; saveStation(); saveScene(); if (R3) syncObjMeshes(); renderObjPanel(); }
 let gripRel = null, heldObj = null;
+const EFF_T = { grip: 'chwytak', vac: 'przyssawka', none: 'kołnierz' }; let effKind = 'grip'; try { effKind = EFF_T[localStorage.getItem('astrener.eff')] ? localStorage.getItem('astrener.eff') : 'grip'; } catch (e) {}
+const effBtn = () => { $('v-eff').textContent = 'Końcówka: ' + EFF_T[effKind]; };
+$('v-eff').onclick = () => { if (heldObj) return sim.log('Najpierw puść obiekt (otwórz chwytak).', 'warn'); const ks = Object.keys(EFF_T); effKind = ks[(ks.indexOf(effKind) + 1) % ks.length]; try { localStorage.setItem('astrener.eff', effKind); } catch (e) {} effBtn(); sim.log('Końcówka robota: ' + EFF_T[effKind] + (effKind === 'none' ? ' (nic nie chwyta)' : ' – sterowana tymi samymi sygnałami co chwytak'), 'sys'); };
+effBtn();
 const gripFrame = () => M.mul(FK(sim.j).m, M.T(0, 0, 55)); // środek szczęk chwytaka (niezależnie od aktywnego TOOL)
 function restoreHeld() { const h = objs.find(o => Array.isArray(o.held)); objs.forEach(o => { if (o !== h) delete o.held; }); // obiekt zapisany jako trzymany w chwytaku
   if (h) { heldObj = h; gripRel = h.held; delete h.held; sim.gripClosed = true; sim.out[sim.gripSig] = true; if (sim.gripOpenSig) sim.out[sim.gripOpenSig] = false; h.m = M.mul(gripFrame(), gripRel); } }
@@ -560,7 +744,7 @@ restoreHeld();
 sim.on('grip', on => {
   const T = gripFrame(); const p = M.pos(T);
   if (on) {
-    if (heldObj) return; let best = null, bd = 1e9;
+    if (heldObj || effKind === 'none') return; let best = null, bd = 1e9;
     for (const o of objs) {
       if (!o.grip) continue;
       const d = Math.hypot(o.m[3] - p[0], o.m[7] - p[1], o.m[11] - p[2]);
@@ -580,7 +764,7 @@ function init3d() {
   renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   view.prepend(renderer.domElement);
   const C = h => new THREE.Color(h).convertSRGBToLinear();
-  const scene = new THREE.Scene(); scene.background = C(0xe9ebee); scene.fog = new THREE.Fog(C(0xe9ebee), 3500, 9000);
+  const scene = new THREE.Scene(); scene.background = C(0xd3d6de); scene.fog = new THREE.Fog(C(0xd3d6de), 4500, 11000);
   const cam = new THREE.PerspectiveCamera(38, 1, 5, 20000);
   // jasne „studio” jako mapa odbić – dzięki temu czarny plastik robota ma połysk
   {
@@ -598,10 +782,16 @@ function init3d() {
   const root = new THREE.Group(); root.rotation.x = -Math.PI / 2; scene.add(root);
 
   // materiały
-  const BLACK = new THREE.MeshPhysicalMaterial({ color: C(0x141518), roughness: 0.32, metalness: 0.0, clearcoat: 0.6, clearcoatRoughness: 0.22, envMapIntensity: 1.1 });
-  const SATIN = new THREE.MeshPhysicalMaterial({ color: C(0x1f2125), roughness: 0.62, metalness: 0.0, clearcoat: 0.15 });
-  const RED = new THREE.MeshPhysicalMaterial({ color: C(0xc8161d), roughness: 0.3, metalness: 0.0, clearcoat: 0.6, clearcoatRoughness: 0.2 });
-  const ALU = new THREE.MeshStandardMaterial({ color: C(0xc3c7cc), roughness: 0.32, metalness: 0.9 });
+  // matowe, lekko ziarniste powierzchnie: robot jest drukowany 3D (PET-G) – widać delikatne warstwy wydruku
+  const noiseTex = (size, fn, rep = 1) => { const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); const im = x.createImageData(size, size); for (let i = 0; i < size * size; i++) { const v = fn(i % size, (i / size) | 0); im.data[i * 4] = v[0]; im.data[i * 4 + 1] = v[1]; im.data[i * 4 + 2] = v[2]; im.data[i * 4 + 3] = 255; } x.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 4; return t; };
+  const gray = v => [v, v, v];
+  const printTex = noiseTex(128, (x, y) => gray(150 + (y % 3 === 0 ? -34 : 0) + Math.random() * 26), 3);   // warstwy wydruku (bump)
+  const grainTex = noiseTex(256, () => gray(200 + Math.random() * 55), 5);                                  // ziarno (roughness)
+  const brushTex = noiseTex(256, (x, y) => gray(170 + 40 * Math.sin(y * 0.9 + Math.sin(x * 0.05) * 3) * Math.random()), 2); // szczotkowane aluminium
+  const BLACK = new THREE.MeshStandardMaterial({ color: C(0x1b1c1f), roughness: 0.95, metalness: 0, roughnessMap: grainTex, bumpMap: printTex, bumpScale: 0.35, envMapIntensity: 0.55 });
+  const SATIN = new THREE.MeshStandardMaterial({ color: C(0x242629), roughness: 1, metalness: 0, roughnessMap: grainTex, bumpMap: printTex, bumpScale: 0.3, envMapIntensity: 0.45 });
+  const RED = new THREE.MeshStandardMaterial({ color: C(0xc0171d), roughness: 0.85, metalness: 0, roughnessMap: grainTex, bumpMap: printTex, bumpScale: 0.3, envMapIntensity: 0.55 });
+  const ALU = new THREE.MeshStandardMaterial({ color: C(0xc3c7cc), roughness: 0.5, metalness: 0.85, roughnessMap: brushTex, envMapIntensity: 0.8 });
   const STEEL = new THREE.MeshStandardMaterial({ color: C(0x7d848b), roughness: 0.4, metalness: 0.85 });
   const DARKMET = new THREE.MeshStandardMaterial({ color: C(0x34383d), roughness: 0.45, metalness: 0.7 });
   const sh = m => { m.castShadow = true; m.receiveShadow = true; return m; };
@@ -631,17 +821,25 @@ function init3d() {
     const c = document.createElement('canvas'); const x = c.getContext('2d'); const fs = 64; x.font = `700 ${fs}px Arial,sans-serif`; const w = Math.ceil(x.measureText(text).width) + 40; c.width = w; c.height = fs + 30;
     x.font = `700 ${fs}px Arial,sans-serif`; x.fillStyle = bg; const r = 18; x.beginPath(); x.moveTo(r, 0); x.arcTo(w, 0, w, c.height, r); x.arcTo(w, c.height, 0, c.height, r); x.arcTo(0, c.height, 0, 0, r); x.arcTo(0, 0, w, 0, r); x.fill();
     x.fillStyle = fg; x.textBaseline = 'middle'; x.fillText(text, 20, c.height / 2 + 2);
-    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true, toneMapped: false }));
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: true, depthWrite: false, transparent: true, toneMapped: false }));
     sp.scale.set(hmm * w / c.height, hmm, 1); sp.renderOrder = 6; sp.raycast = () => {}; return sp;
   }
   // ---------- stanowisko: stół + perforowana płyta 800×500 mm (jak w CKE), czerwone uchwyty, E-STOP ----------
   const PX0 = -232, PX1 = 568, PW = 500, TZ = -40, TX = 150; // płyta 800×500, oś robota 568 mm od przedniej krawędzi (rysunek CKE)
-  const tableM = new THREE.MeshStandardMaterial({ color: C(0x16181b), roughness: 0.7 });
+  const tableM = new THREE.MeshStandardMaterial({ color: C(0x17181b), roughness: 1, roughnessMap: grainTex, bumpMap: grainTex, bumpScale: 0.6, envMapIntensity: 0.4 }); // czarny blat, matowy laminat
   const top = new THREE.Mesh(new THREE.BoxGeometry(1500, 1050, 30), tableM); top.position.set(TX, 0, TZ - 15); top.receiveShadow = true; top.castShadow = true; root.add(top);
-  const edgeM = new THREE.MeshStandardMaterial({ color: C(0x2c3036), roughness: 0.4, metalness: 0.7 });
+  const edgeM = new THREE.MeshStandardMaterial({ color: C(0x2c3036), roughness: 0.6, metalness: 0.5, roughnessMap: brushTex });
   for (const [x, y, w, d] of [[TX, 535, 1540, 20], [TX, -535, 1540, 20], [TX - 760, 0, 20, 1050], [TX + 760, 0, 20, 1050]]) { const e = mesh(new THREE.BoxGeometry(w, d, 40), edgeM); e.position.set(x, y, TZ - 20); root.add(e); }
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const l = mesh(new THREE.BoxGeometry(40, 40, 740), edgeM); l.position.set(TX + sx * 730, sy * 505, TZ - 400); root.add(l); }
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshStandardMaterial({ color: C(0xdfe2e5), roughness: 0.95 })); floor.position.z = -800; floor.receiveShadow = true; root.add(floor);
+  { // sala: wykładzina dywanowa (szaroniebieska, jak w pracowni) i jasne matowe ściany
+    const carpet = noiseTex(256, () => { const n = Math.random(); return [88 + n * 40, 98 + n * 40, 122 + n * 44]; }, 70); carpet.encoding = THREE.sRGBEncoding;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), new THREE.MeshStandardMaterial({ map: carpet, roughness: 1, envMapIntensity: 0.2 })); floor.position.z = -800; floor.receiveShadow = true; root.add(floor);
+    const plaster = noiseTex(256, () => { const n = Math.random() * 14; return [214 + n, 216 + n, 226 + n]; }, 12); plaster.encoding = THREE.sRGBEncoding;
+    const wallM = new THREE.MeshStandardMaterial({ map: plaster, roughness: 1, envMapIntensity: 0.15 });
+    const w1 = new THREE.Mesh(new THREE.PlaneGeometry(9000, 3200), wallM); w1.rotation.set(Math.PI / 2, Math.PI / 2, 0); w1.position.set(-1500, 0, 800); w1.receiveShadow = true; root.add(w1);
+    const w2 = new THREE.Mesh(new THREE.PlaneGeometry(9000, 3200), wallM); w2.rotation.set(Math.PI / 2, Math.PI, 0); w2.position.set(1500, 2600, 800); root.add(w2);
+    const skirt = new THREE.MeshStandardMaterial({ color: C(0x5b5f66), roughness: 0.9 }); const s1 = mesh(new THREE.BoxGeometry(12, 9000, 80), skirt); s1.position.set(-1494, 0, -760); root.add(s1);
+  }
   const holeTex = (() => { // perforacja co 25 mm
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
     const g = x.createLinearGradient(0, 0, 64, 64); g.addColorStop(0, '#3a3f46'); g.addColorStop(1, '#30353b'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
@@ -729,14 +927,26 @@ function init3d() {
   g6.add(cylZ(22.5, 3, RED, 22.5, 0));
   g6.add(cylZ(21, KIN.L6 * 0.55 - 3, ALU, 21, 3));
   for (let i = 0; i < 4; i++) { const b = cylZ(2.4, 1.5, STEEL, 2.4, KIN.L6 * 0.55, 10); const a = i * Math.PI / 2 + Math.PI / 4; b.position.set(Math.cos(a) * 15, Math.sin(a) * 15, 0); g6.add(b); }
-  // chwytak szczękowy pneumatyczny: czarny korpus, czerwone szczęki, złączki pneumatyczne
-  const grip = new THREE.Group(); grip.position.z = KIN.L6 * 0.55; g6.add(grip);
-  grip.add(cylZ(20, 6, DARKMET, 20, 0));
-  grip.add(rbox(64, 34, 22, 5, BLACK, 6));
-  for (const dx of [-12, 12]) { const f = cylY(3.5, 12, ALU, 22); f.position.set(dx, 0, 16); grip.add(f); const t = cylY(2.6, 30, new THREE.MeshStandardMaterial({ color: C(0x2f6fd6), roughness: 0.4 }), 42); t.position.set(dx, 0, 16); grip.add(t); }
-  const rail = mesh(new THREE.BoxGeometry(70, 10, 4), DARKMET); rail.position.z = 30; grip.add(rail);
-  const finger = () => { const g = new THREE.Group(); const a = mesh(new THREE.BoxGeometry(10, 22, 12), DARKMET); a.position.z = 34; const b = mesh(new THREE.BoxGeometry(7, 18, 34), RED); b.position.z = 55; g.add(a, b); return g; };
-  const fA = finger(), fB = finger(); grip.add(fA, fB);
+  // końcówki robocze (przycisk „Końcówka” w widoku 3D): chwytak pneumatyczny, przyssawka podciśnieniowa albo sam kołnierz
+  const eff = new THREE.Group(); eff.position.z = KIN.L6 * 0.55; g6.add(eff);
+  const BLUE_HOSE = new THREE.MeshStandardMaterial({ color: C(0x2a6fd6), roughness: 0.55 });
+  const hose = (pts, r = 2.6) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), 40, r, 10), BLUE_HOSE);
+  // chwytak równoległy jak na stanowisku: aluminiowy siłownik, adapter z wydruku, czerwone szczęki z czarnymi okładzinami, niebieskie przewody
+  const grip = new THREE.Group(); eff.add(grip);
+  grip.add(cylZ(21, 6, BLACK, 21, 0), rbox(34, 30, 7, 4, BLACK, 6));
+  grip.add(rbox(58, 24, 23, 2.5, ALU, 13));                                                     // korpus siłownika
+  grip.add(box(58, 12, 3, DARKMET, 0, 0, 37.5));                                                // prowadnica szczęk
+  for (const dx of [-15, 15]) { const f = cylY(3.4, 8, STEEL, 15); f.position.set(dx, 0, 24); grip.add(f); const nut = cylY(4.2, 3, ALU, 19.5, 6); nut.position.set(dx, 0, 24); grip.add(nut);
+    grip.add(hose([[dx, 21, 24], [dx, 34, 22], [dx * 0.8, 44, 4], [dx * 0.6, 42, -24], [dx * 0.5, 36, -40]])); }
+  for (const dx of [-24, 24]) { const sc = cylY(1.6, 2, STEEL, -12.5, 8); sc.position.set(dx, 0, 19); grip.add(sc); }
+  const PAD = new THREE.MeshStandardMaterial({ color: C(0x101113), roughness: 1 });
+  const finger = sg => { const g = new THREE.Group(); g.add(box(14, 20, 7, DARKMET, 0, 0, 42.5)); const r1 = rbox(10, 22, 40, 2, RED, 44); g.add(r1); const p = box(2, 18, 24, PAD, sg * 6, 0, 70); g.add(p); return g; };
+  const fA = finger(1), fB = finger(-1); grip.add(fA, fB);
+  // przyssawka podciśnieniowa
+  const vac = new THREE.Group(); vac.visible = false; eff.add(vac);
+  vac.add(cylZ(21, 6, BLACK, 21, 0), cylZ(9, 10, ALU, 9, 6), cylZ(5, 18, STEEL, 5, 16));
+  { const RUB = new THREE.MeshStandardMaterial({ color: C(0x2b2d31), roughness: 1 }); vac.add(lathe([[0, 33], [7, 33], [10, 37], [8, 40], [11, 43], [9, 46], [15, 52], [17, 55], [0, 55]], RUB)); }
+  { const f = cylY(2.6, 9, STEEL, 9); f.position.set(0, 0, 13); vac.add(f); vac.add(hose([[0, 13, 13], [0, 26, 10], [0, 36, -10], [0, 34, -40]])); }
   const tcpDot = new THREE.Mesh(new THREE.SphereGeometry(3.5, 16, 10), new THREE.MeshBasicMaterial({ color: 0xff2d55, depthTest: false })); tcpDot.renderOrder = 5; root.add(tcpDot);
 
   // ---------- obiekty sceny ----------
@@ -927,7 +1137,7 @@ function init3d() {
     const T = sim.tcp(); const p = M.pos(T);
     tcpDot.position.set(p[0], p[1], p[2]);
     const closed = sim.gripClosed; const gap = closed ? (heldObj ? Math.min(heldObj.w, heldObj.d) : 8) : 46;
-    fA.position.x = -(gap / 2 + 3); fB.position.x = gap / 2 + 3;
+    fA.position.x = -(gap / 2 + 7); fB.position.x = gap / 2 + 7; grip.visible = effKind === 'grip'; vac.visible = effKind === 'vac';
     if (heldObj) heldObj.m = M.mul(gripFrame(), gripRel);
     for (const g of objRoot.children) {
       const o = g.userData.obj; g.matrix.copy(toM4(o.m)); g.userData.sel.visible = o === selObj;
@@ -1063,7 +1273,7 @@ async function loadTaskSolution(id) {
   sim.prime = sol.prime; selProg = sol.prime; sim.home = [0, 0, 90, 0, 90, 0]; sim.toolNo = 1; sim.toolM = null;
   let bad = 0; userProgs().forEach(n => bad += upload(n, true));
   loadEditor(); sim.emit('vars'); save(); sim.changed();
-  sim.log(`Wczytano rozwiązanie zadania ${id} (program ${sol.prime}${bad ? ', BŁĘDY: ' + bad : ''}). Uruchom: A+HOME (zerowanie) → REPEAT → Cycle Start.${id !== '110' ? ' Cykl startuje przyciskiem S1 (na dole widoku 3D). Zmień h = 5 na h = 0, aby pisak rysował po kartce.' : ' W punkcie P7 naciśnij S1.'}`, 'sys');
+  sim.log(`Wczytano rozwiązanie zadania ${id} (program ${sol.prime}${bad ? ', BŁĘDY: ' + bad : ''}). Uruchom: A + ZERO (zerowanie) → REPEAT → A + CycleStart.${id !== '110' ? ' Cykl startuje przyciskiem S1 (na dole widoku 3D). Zmień h = 5 na h = 0, aby pisak rysował po kartce.' : ' W punkcie P7 naciśnij S1.'}`, 'sys');
 }
 function renderExam() {
   const T = TASKS[examSel];
@@ -1080,10 +1290,10 @@ function renderExam() {
    <p class="mut">Wg schematu CKE: X3 = wejścia cyfrowe robota 1–8 → <b>1001…1008</b>, X4 = wyjścia cyfrowe robota 1–8 → <b>1…8</b>. Chwytak: <code>SIGNAL -5, 4</code> = chwytak ON (zamknij), <code>SIGNAL -4, 5</code> = chwytak OFF (otwórz); działa też CLOSEI/OPENI.</p></div>
   <div class="card"><b>Kolejność pracy na egzaminie</b><ol>
    <li>Sprawdź E-STOP (zwolniony), <b>RESET</b>. Zgłoś włączenie zasilania i powietrza.</li>
-   <li><b>A + HOME</b> na pendancie → zerowanie (włącza MOTOR ON, osie do 0°). Potem <b>HOME</b> (z ENABLE).</li>
+   <li><b>A + ZERO</b> na pendancie → zerowanie (włącza napędy, robot zjeżdża do pozycji złożonej). Potem <b>ZERO</b> bez A (z ENABLE) → HOME.</li>
    <li>Przełącznik na <b>TEACH</b>, trzymaj <b>ENABLE</b>, jog (JOINT/BASE/TOOL), ucz punkty: <b>REC</b> / <b>POS MOD</b> albo HERE w terminalu.</li>
    <li>Napisz program, <b>Upload</b>, test w <b>CHECK</b> (GO/CHECK lub Step) przy <b>10 %</b> (Monitor speed).</li>
-   <li>Przełącznik na <b>REPEAT</b>, prędkość wg zadania (min. 20 %), <b>A + CONT</b> (CYCLE START).</li>
+   <li>Przełącznik na <b>REPEAT</b>, prędkość wg zadania (min. 20 %), <b>A + CycleStart</b>.</li>
    <li>Wypełnij tabelę TAK/NIE.</li></ol></div>
   <div class="card"><b>Tabela 1 – sprawdź się</b><table>${T.table.map(([qq, ans, why], i) => `<tr><td>${i + 1}</td><td>${esc(qq)}${q.checked ? `<br><span class="${q.a[i] === ans ? 'ok' : 'bad'}">${q.a[i] === ans ? '✓ dobrze' : '✗ poprawnie: ' + ans}</span> <span class="mut">${esc(why)}</span>` : ''}</td><td><select data-q="${i}"><option value="">–</option><option ${q.a[i] === 'TAK' ? 'selected' : ''}>TAK</option><option ${q.a[i] === 'NIE' ? 'selected' : ''}>NIE</option></select></td></tr>`).join('')}</table>
    <div class="row"><button id="ex-check">Sprawdź odpowiedzi</button><button id="ex-clear">Wyczyść</button></div>
@@ -1151,8 +1361,8 @@ taskSwUI();
 // ---------- main loop ----------
 let last = performance.now();
 function loop(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  sim.tick(dt); sensors();
+  let el = Math.min(0.5, (now - last) / 1000); last = now; // przy słabym odświeżaniu ekranu symulacja i tak idzie w czasie rzeczywistym
+  while (el > 1e-4) { const dt = Math.min(0.04, el); sim.tick(dt); el -= dt; } sensors();
   liveNumbers(); stationUI(); if (R3) R3.draw();
   if (sim.run || sim.motion || sim.jog) { pendScreen(); curLine(); lamps(); }
   requestAnimationFrame(loop);
@@ -1161,7 +1371,7 @@ function loop(now) {
 // ---------- start ----------
 buildJogRows(); renderPoints(); renderVars(); homeTool(); loadEditor(); showTab(curTab);
 $('j-sd').value = sim.jogCfg.stepDist; $('j-ss').value = sim.jogCfg.stepSpeed;
-sim.log('AS Trener – symulator. Zacznij od zerowania: na pendancie A + HOME (albo Control → Zeroing, albo ZZERO w terminalu). Wpisz HELP w terminalu.', 'sys');
+sim.log('AS Trener – symulator. Robot stoi w HOME, ale nie jest wyzerowany. Zacznij od zerowania: na pendancie A + ZERO (albo Control → Zeroing, albo ZZERO w terminalu). Wpisz HELP w terminalu.', 'sys');
 try { init3d(); } catch (e) { console.error(e); $('vload') && ($('vload').textContent = 'Widok 3D niedostępny: ' + e.message); }
 requestAnimationFrame(loop);
 }

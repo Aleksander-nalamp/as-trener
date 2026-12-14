@@ -22,9 +22,11 @@ Opis dla agentów (Claude Code, Codex): `AGENTS.md` i `CLAUDE.md`.
 
 ## Szybki start w programie
 
-Zerowanie: na teach pendancie **A + HOME** (albo Control → **Zeroing**, albo `ZZERO` w terminalu) –
-samo włącza MOTOR ON i ustawia osie na 0°. Potem TEACH + **ENABLE**, jog i uczenie punktów (REC / POS MOD
-albo Points) → Programs → **Upload** → tryb **REPEAT** → **A + CONT** na pendancie albo **Cycle Start**.
+Po uruchomieniu robot stoi w HOME, ale nie jest wyzerowany. Zerowanie: na teach pendancie **A + ZERO**
+(albo Control → **Zeroing**, albo `ZZERO` w terminalu) – samo włącza napędy i zjeżdża do pozycji złożonej.
+Potem TEACH + **ENABLE**, jog i uczenie punktów (REC / POS MOD albo Points) → Programs → **Upload** →
+tryb **REPEAT** → **A + CycleStart** na pendancie albo **Cycle Start**. Przełącznik **PC / Teach pendant**
+w górnym pasku zamienia lewą stronę okna na pendant (wygląd i klawisze jak w prawdziwym astorino).
 
 Zakładka **Egzamin**: zadania CKE ELM.08 **110, 111, 112** – stanowisko z rysunków CKE (paleta, magazyny,
 czujnik B1, przyciski S1/S2, lampki H1–H3, kartki z wzorami), przypisanie sygnałów, kolejność pracy,
