@@ -3,6 +3,10 @@
 Symulator robota Kawasaki **astorino** do nauki programowania w języku AS. Po lewej jest
 odtworzony program astorino, po prawej robot 3D i teach pendant.
 
+**Pobierz (Windows / Mac) albo uruchom w przeglądarce: https://aleksander-nalamp.github.io/as-trener/**
+
+Nieoficjalny projekt do nauki – nie jest produktem firmy Kawasaki Robotics ani astorino.
+
 ## Uruchomienie
 
 - **Aplikacja**: rozpakuj `release/AS-Trener-Mac-Apple-Silicon.zip` (Mac z Apple M1–M4), `AS-Trener-Mac-Intel.zip`

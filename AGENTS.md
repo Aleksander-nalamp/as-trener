@@ -41,6 +41,17 @@ tests/browser_smoke.py    opcjonalny test w Playwright
   „JAK URUCHOMIĆ.txt” w każdym (teksty: app/assets/JAK-URUCHOMIC-*.txt). Mac: `sign.js` podpisuje ad-hoc –
   bez tego po pobraniu macOS pisze „aplikacja jest uszkodzona”. Płatnego podpisu Apple/Windows nie ma.
 
+## Publikacja (GitHub)
+
+- Repo: github.com/Aleksander-nalamp/as-trener (publiczne, gałąź `master`). Strona pobierania (GitHub Pages
+  z folderu `docs/`): https://aleksander-nalamp.github.io/as-trener/ – `docs/index.html` (przyciski pobierania),
+  `docs/app/index.html` = wersja online (kopię robi `build.py`).
+- Przyciski prowadzą do `releases/latest/download/<plik>`, więc nowa wersja nie wymaga zmian na stronie.
+- Nowa wersja: `python3 build.py` → `cd app && npm run pack` → `cp dist/index.html release/AS-Trener.html` →
+  commit + `git push` → `gh release create vX.Y.Z release/AS-Trener-Windows.zip release/AS-Trener-Mac-Apple-Silicon.zip
+  release/AS-Trener-Mac-Intel.zip release/AS-Trener.html --title "AS Trener X.Y" --notes "…"`.
+  Podnieś też `version` w `app/package.json`. Nazwy plików paczek muszą zostać takie same.
+
 ## Kluczowe założenia
 
 - Układ robota: Z w górę, X do przodu. Kinematyka w `KIN` (core.js): D1=200, L2=250, L3=250, L6=78 mm –
