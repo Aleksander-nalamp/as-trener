@@ -13,3 +13,7 @@ out = root / "dist" / "index.html"
 out.parent.mkdir(exist_ok=True)
 out.write_text(page, encoding="utf-8")
 print(f"OK -> {out} ({len(page)} znaków)")
+# kopia dla strony GitHub Pages (wersja online: docs/app/)
+web = root / "docs" / "app" / "index.html"
+web.parent.mkdir(parents=True, exist_ok=True)
+web.write_text(page, encoding="utf-8")

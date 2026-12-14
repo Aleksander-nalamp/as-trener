@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AS Trener – symulator robota astorino do pobrania</title>
+<meta name="description" content="Nieoficjalny symulator robota astorino do nauki języka Kawasaki AS i na egzamin ELM.08. Do pobrania na Windows i Maca albo do uruchomienia w przeglądarce.">
+<link rel="icon" href="icon.svg">
+<style>
+:root{--bg:#0c0e10;--card:#15181b;--ln:#262b31;--ink:#e7eaee;--mut:#9aa3ad;--acc:#e0393e;--acc2:#3a1d1f;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans)}
+a{color:inherit}
+.wrap{max-width:1040px;margin:0 auto;padding:32px 20px 56px}
+header{display:flex;align-items:center;gap:16px;margin-bottom:8px}
+header img{width:56px;height:56px;border-radius:12px}
+h1{font-size:30px;line-height:1.15;margin:0}
+.lead{color:var(--mut);margin:6px 0 24px;max-width:62ch}
+.shot{display:block;width:100%;border-radius:12px;border:1px solid var(--ln);box-shadow:0 18px 48px rgba(0,0,0,.45);margin-bottom:32px}
+h2{font-size:20px;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
+.dl{display:flex;flex-direction:column;gap:2px;padding:16px 18px;border-radius:10px;background:var(--card);border:1px solid var(--ln);text-decoration:none;transition:border-color .15s,background .15s}
+.dl:hover{border-color:#4a525b;background:#1a1e22}
+.dl b{font-size:17px}
+.dl span{color:var(--mut);font-size:14px}
+.dl.rec{border-color:var(--acc);background:var(--acc2)}
+.dl.rec::before{content:"Twój system";font-size:12px;font-weight:600;color:#ff8f92;margin-bottom:2px}
+.alt{display:flex;flex-wrap:wrap;gap:12px;margin:22px 0 36px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:11px 16px;border-radius:8px;border:1px solid var(--ln);background:var(--card);text-decoration:none;font-weight:600}
+.btn:hover{border-color:#4a525b}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.pri:hover{background:#c92f34}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:32px}
+.box{background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:18px 20px}
+.box h3{margin:0 0 8px;font-size:16px}
+.box ol{margin:0;padding-left:20px;color:#cfd5db}
+.box li{margin:4px 0}
+.note{color:var(--mut);font-size:14px}
+footer{border-top:1px solid var(--ln);padding-top:16px;color:var(--mut);font-size:13.5px}
+@media(max-width:760px){.grid,.cols{grid-template-columns:1fr}h1{font-size:24px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <header><img src="icon.svg" alt=""><h1>AS Trener</h1></header>
+ <p class="lead">Nieoficjalny symulator robota edukacyjnego astorino do nauki języka Kawasaki AS i przygotowania do egzaminu zawodowego ELM.08 (zadania 110, 111, 112). Robot 3D, teach pendant, oprogramowanie PC, terminal i stanowisko egzaminacyjne – wszystko działa bez internetu.</p>
+ <img class="shot" src="screen.jpg" alt="AS Trener: teach pendant po lewej, robot 3D na stanowisku egzaminacyjnym po prawej" width="1440" height="900">
+
+ <h2>Pobierz na komputer</h2>
+ <div class="grid">
+  <a class="dl" id="d-win" href="https://github.com/__OWNER__/__REPO__/releases/latest/download/AS-Trener-Windows.zip"><b>Windows 10 / 11</b><span>plik .zip, ok. 160 MB</span></a>
+  <a class="dl" id="d-arm" href="https://github.com/__OWNER__/__REPO__/releases/latest/download/AS-Trener-Mac-Apple-Silicon.zip"><b>Mac z procesorem Apple</b><span>M1, M2, M3, M4 … · .zip, ok. 120 MB</span></a>
+  <a class="dl" id="d-x64" href="https://github.com/__OWNER__/__REPO__/releases/latest/download/AS-Trener-Mac-Intel.zip"><b>Mac z procesorem Intel</b><span>starsze Maki · .zip, ok. 130 MB</span></a>
+ </div>
+ <p class="note">Nie wiesz, jaki masz Mac? Kliknij jabłko w lewym górnym rogu ekranu → Ten Mac → „Układ” (Apple M…) albo „Procesor” (Intel).</p>
+
+ <div class="alt">
+  <a class="btn pri" href="app/">▶ Uruchom w przeglądarce</a>
+  <a class="btn" href="https://github.com/__OWNER__/__REPO__/releases/latest/download/AS-Trener.html">Pobierz jeden plik HTML (0,9 MB)</a>
+ </div>
+ <p class="note" style="margin-top:-24px;margin-bottom:36px">Wersja w przeglądarce i plik HTML nie wymagają instalacji – wystarczy Chrome, Edge, Safari albo Firefox. Plik HTML działa też bez internetu.</p>
+
+ <h2>Pierwsze uruchomienie</h2>
+ <div class="cols">
+  <div class="box"><h3>Windows</h3><ol>
+   <li>Kliknij pobrany zip prawym przyciskiem → <b>Wyodrębnij wszystko…</b></li>
+   <li>W rozpakowanym folderze uruchom <b>AS Trener.exe</b>.</li>
+   <li>Jeśli pojawi się „System Windows ochronił ten komputer”, kliknij <b>Więcej informacji</b> → <b>Uruchom mimo to</b>.</li>
+  </ol></div>
+  <div class="box"><h3>Mac</h3><ol>
+   <li>Rozpakuj zip i przeciągnij <b>AS Trener</b> do folderu Aplikacje.</li>
+   <li>Kliknij dwukrotnie. Gdy macOS napisze, że nie może sprawdzić aplikacji, kliknij <b>Gotowe</b>.</li>
+   <li>Ustawienia systemowe → <b>Prywatność i ochrona</b> → na dole <b>Otwórz mimo to</b> → potwierdź hasłem.</li>
+  </ol></div>
+ </div>
+ <p class="note">Te ostrzeżenia pojawiają się, bo program nie ma płatnego certyfikatu Apple ani Microsoft. Wystarczy je ominąć raz. Programy, punkty i ustawienia zapisują się na Twoim komputerze.</p>
+
+ <footer>
+  <p>AS Trener to nieoficjalny projekt do nauki. Nie jest produktem firmy Kawasaki Robotics ani astorino i nie jest z nimi powiązany; nazwy należą do ich właścicieli. Komunikaty błędów i wymiary robota są przybliżone.</p>
+  <p><a href="https://github.com/__OWNER__/__REPO__/releases">Wszystkie wersje</a> · <a href="https://github.com/__OWNER__/__REPO__">Kod źródłowy</a></p>
+ </footer>
+</div>
+<script>
+// podświetl przycisk dla systemu odwiedzającego (Maca z Apple i z Intelem nie da się odróżnić w przeglądarce)
+(function () {
+  var ua = navigator.userAgent, p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+  var id = /Win/i.test(p) || /Windows/.test(ua) ? 'd-win' : /Mac/i.test(p) && !/iPhone|iPad/.test(ua) ? 'd-arm' : null;
+  if (id) document.getElementById(id).classList.add('rec');
+})();
+</script>
+</body>
+</html>
